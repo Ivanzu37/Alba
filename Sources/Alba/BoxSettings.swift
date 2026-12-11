@@ -22,7 +22,7 @@ struct BoxSettings: View {
                     .disabled(placesFreely == false || !wallpaper.boxes.contains { !$0.items.isEmpty })
             }
         } footer: {
-            Text(message ?? "Arrastra una caja para moverla y el punto de su esquina para cambiar el tamaño. Las cajas se guardan con este fondo.")
+            Text(message ?? "Arrastra una caja para moverla y el punto de su esquina para cambiar el tamaño. Las cajas se guardan con este fondo; su nombre solo se ve aquí.")
                 .foregroundStyle(.secondary)
         }
         .task { refresh() }
@@ -56,7 +56,7 @@ struct BoxSettings: View {
 
         ForEach($wallpaper.boxes) { $box in
             Section {
-                TextField("Título", text: $box.title)
+                TextField("Nombre", text: $box.title)
                 ForEach(box.items, id: \.self) { name in
                     LabeledContent(name) {
                         Button("Quitar", systemImage: "minus.circle") { box.items.removeAll { $0 == name } }

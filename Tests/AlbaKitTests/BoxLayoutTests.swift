@@ -9,7 +9,7 @@ private let box = CGRect(x: 100, y: 200, width: 400, height: 300)
     #expect(points.count == 6)
     for point in points {
         #expect(box.insetBy(dx: 8, dy: 0).contains(point))
-        #expect(point.y > box.minY + BoxLayout.titleHeight)
+        #expect(point.y > box.minY + BoxLayout.topInset)
     }
 }
 
@@ -26,6 +26,6 @@ private let box = CGRect(x: 100, y: 200, width: 400, height: 300)
 }
 
 @Test func capacityCountsWholeCells() {
-    #expect(BoxLayout.capacity(of: box, iconSize: 44) == 8)
+    #expect(BoxLayout.capacity(of: box, iconSize: 44) == 12)
     #expect(BoxLayout.positions(count: 0, in: box, iconSize: 44).isEmpty)
 }

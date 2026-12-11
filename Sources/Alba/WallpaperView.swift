@@ -41,8 +41,7 @@ struct WallpaperView: View {
     }
 }
 
-/// A frosted tray on the wallpaper with its title; the desktop icons sit on top
-/// of it. The frost is the wallpaper's own backdrop blurred, not system glass:
+/// A frosted tray on the wallpaper, without text; the desktop icons sit on top of it. The frost is the wallpaper's own backdrop blurred, not system glass:
 /// on the desktop, system glass samples whatever is behind Alba's window and turns grey.
 struct BoxView: View {
     let box: DeskBox
@@ -61,14 +60,6 @@ struct BoxView: View {
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-            .overlay(alignment: .topLeading) {
-                Text(box.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(hex: wallpaper.ink).opacity(0.75))
-                    .lineLimit(1)
-                    .padding(.horizontal, Space.lg)
-                    .padding(.top, Space.md)
-            }
             .position(x: frame.midX, y: frame.midY) // grid: ok the person places each box
     }
 }
