@@ -15,10 +15,19 @@ final class Updater {
         struct Asset: Decodable {
             let name: String
             let browserDownloadURL: URL
+
+            enum CodingKeys: String, CodingKey {
+                case name
+                case browserDownloadURL = "browser_download_url"
+            }
         }
         let tagName: String
         let body: String?
         let assets: [Asset]
+
+        enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name", body, assets
+        }
 
         var version: String { tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName }
         var archive: URL? { assets.first { $0.name == "Alba.zip" }?.browserDownloadURL }
@@ -70,9 +79,7 @@ final class Updater {
         request.setValue("Alba/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.noRelease }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Release.self, from: data)
+        return try JSONDecoder().decode(Release.self, from: data)
     }
 
     private func offer(_ release: Release) {
