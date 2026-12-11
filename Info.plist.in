@@ -14,5 +14,6 @@
 <key>LSApplicationCategoryType</key><string>public.app-category.lifestyle</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>Alba coloca las carpetas del escritorio dentro de sus cajas a través de Finder.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

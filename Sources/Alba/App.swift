@@ -64,6 +64,12 @@ struct MenuContent: View {
                 }
             }
         }
+        if library.current.boxes.contains(where: { !$0.items.isEmpty }) {
+            Button("Colocar carpetas en las cajas") {
+                guard let screen = NSScreen.main else { return }
+                _ = try? FinderDesktop.arrange(library.current.boxes, on: screen)
+            }
+        }
         Button("Ajustes…") { SettingsWindow.show() }
             .keyboardShortcut(",")
         if let release = Updater.shared.available {

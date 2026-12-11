@@ -24,6 +24,11 @@ struct WallpaperView: View {
         GeometryReader { geometry in
             ZStack {
                 Backdrop(wallpaper: wallpaper)
+                ForEach(wallpaper.boxes) { box in
+                    let frame = CGRect(x: geometry.size.width * box.x, y: geometry.size.height * box.y,
+                                       width: geometry.size.width * box.width, height: geometry.size.height * box.height)
+                    BoxView(box: box, wallpaper: wallpaper, frame: frame, screen: geometry.size)
+                }
                 if wallpaper.showClock {
                     ClockView(wallpaper: wallpaper, fixedDate: fixedDate)
                         .fixedSize()
@@ -33,6 +38,38 @@ struct WallpaperView: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// A frosted tray on the wallpaper with its title; the desktop icons sit on top
+/// of it. The frost is the wallpaper's own backdrop blurred, not system glass:
+/// on the desktop, system glass samples whatever is behind Alba's window and turns grey.
+struct BoxView: View {
+    let box: DeskBox
+    let wallpaper: Wallpaper
+    let frame: CGRect
+    let screen: CGSize
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 24)
+        Backdrop(wallpaper: wallpaper)
+            .frame(width: screen.width, height: screen.height)
+            .blur(radius: 14)
+            .offset(x: -frame.minX, y: -frame.minY) // grid: ok aligns the blurred copy with the wallpaper
+            .frame(width: frame.width, height: frame.height, alignment: .topLeading)
+            .overlay { Color.white.opacity(0.32) }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+            .overlay(alignment: .topLeading) {
+                Text(box.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(hex: wallpaper.ink).opacity(0.75))
+                    .lineLimit(1)
+                    .padding(.horizontal, Space.lg)
+                    .padding(.top, Space.md)
+            }
+            .position(x: frame.midX, y: frame.midY) // grid: ok the person places each box
     }
 }
 

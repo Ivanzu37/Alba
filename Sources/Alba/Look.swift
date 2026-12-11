@@ -23,13 +23,57 @@ nonisolated struct Wallpaper: Codable, Identifiable, Hashable, Sendable {
     var outline = true
     var outlineWidth = 0.05
     var glassBox = false
+    var boxes: [DeskBox] = []
 
     func duplicate(named name: String) -> Wallpaper {
         var copy = self
         copy.id = UUID()
         copy.name = name
+        copy.boxes = boxes.map { var box = $0; box.id = UUID(); return box }
         return copy
     }
+}
+
+/// Reads any saved background, also those written before a field existed:
+/// a missing key takes its default instead of failing the whole archive.
+nonisolated extension Wallpaper {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Wallpaper()
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        id = value(.id, d.id)
+        name = value(.name, d.name)
+        background = value(.background, d.background)
+        stripeLight = value(.stripeLight, d.stripeLight)
+        stripeDark = value(.stripeDark, d.stripeDark)
+        stripeWidth = value(.stripeWidth, d.stripeWidth)
+        imagePath = value(.imagePath, d.imagePath)
+        showClock = value(.showClock, d.showClock)
+        showDate = value(.showDate, d.showDate)
+        clockX = value(.clockX, d.clockX)
+        clockY = value(.clockY, d.clockY)
+        clockSize = value(.clockSize, d.clockSize)
+        ink = value(.ink, d.ink)
+        typeStyle = value(.typeStyle, d.typeStyle)
+        outline = value(.outline, d.outline)
+        outlineWidth = value(.outlineWidth, d.outlineWidth)
+        glassBox = value(.glassBox, d.glassBox)
+        boxes = value(.boxes, d.boxes)
+    }
+}
+
+/// A glass box drawn on the wallpaper that holds desktop folders. Its frame is
+/// a fraction of the screen, from the top left; `items` are names of desktop items.
+nonisolated struct DeskBox: Codable, Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var title = "Caja"
+    var x = 0.4
+    var y = 0.56
+    var width = 0.2
+    var height = 0.26
+    var items: [String] = []
 }
 
 nonisolated enum Background: String, Codable, CaseIterable, Identifiable, Sendable {

@@ -5,7 +5,7 @@ import SwiftUI
 /// Snapshot mode: APP_SNAPSHOT=/tmp/Alba-shots Alba (tools/snap.sh)
 /// Every image comes from a real window captured with screencapture, because
 /// Liquid Glass only renders on screen. Clock frozen at Friday 11 December 21:31.
-///   wallpaper-<style>.png       solid, glass, tinted, glassbox: the default background in each style
+///   wallpaper-<style>.png       solid, glass, tinted, glassbox, boxes: the default background in each style
 ///   wallpaper-widgets.png       the default with grey boxes for a typical widget layout
 ///   wallpaper-long.png          longest weekday and month, 23:58, with the widget boxes
 ///   settings-<tab>-light.png / -dark.png
@@ -37,12 +37,15 @@ enum Snapshot {
         tinted.typeStyle = .tinted
         var boxed = base
         boxed.glassBox = true
+        var trays = base
+        trays.boxes = [DeskBox(title: "Trabajo", x: 0.44, y: 0.52, width: 0.22, height: 0.3, items: []), // grid: ok fractions of the screen
+                       DeskBox(title: "Fotos", x: 0.68, y: 0.52, width: 0.12, height: 0.3, items: [])] // grid: ok fractions of the screen
 
         Task {
             var awake: IOPMAssertionID = 0
             IOPMAssertionDeclareUserActivity("Snapshots" as CFString, kIOPMUserActiveLocal, &awake)
             NSApp.appearance = NSAppearance(named: .aqua)
-            for (name, wallpaper) in [("solid", base), ("glass", glass), ("tinted", tinted), ("glassbox", boxed)] {
+            for (name, wallpaper) in [("solid", base), ("glass", glass), ("tinted", tinted), ("glassbox", boxed), ("boxes", trays)] {
                 await capture(WallpaperView(wallpaper: wallpaper, fixedDate: friday), size: screen,
                               to: "\(dir)/wallpaper-\(name).png")
             }

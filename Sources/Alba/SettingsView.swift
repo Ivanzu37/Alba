@@ -20,6 +20,7 @@ struct SettingsView: View {
             case .clock: ClockSettings(wallpaper: $draft)
             case .style: StyleSettings(wallpaper: $draft)
             case .background: BackgroundSettings(wallpaper: $draft)
+            case .boxes: BoxSettings(wallpaper: $draft)
             case .archive: ArchiveSettings()
             case .extras: ExtrasSettings()
             }
@@ -51,13 +52,14 @@ struct SettingsView: View {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case clock, style, background, archive, extras
+    case clock, style, background, boxes, archive, extras
     var id: String { rawValue }
     var title: String {
         switch self {
         case .clock: "Reloj"
         case .style: "Estilo"
         case .background: "Fondo"
+        case .boxes: "Cajas"
         case .archive: "Archivo"
         case .extras: "Extras"
         }
