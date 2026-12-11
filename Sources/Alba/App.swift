@@ -1,86 +1,69 @@
 import AppKit
-import SwiftData
+import ServiceManagement
 import SwiftUI
 
-// Alba
-//   Alba                      the app
-//   APP_STORE=<file> Alba     use another database (tests, experiments)
-//   APP_SNAPSHOT=<dir> Alba   save a PNG of every sidebar page and Settings tab in light and dark mode, then quit
-//   APP_SEED=1 Alba           fill an empty /tmp store with sample items (tools/snap.sh)
-//   Alba --selftest           run the self-test on a /tmp store and quit with 0 or 1 (tools/selftest.sh)
-//   APP_ACCENT=<id> Alba      run with another accent from Theme.all (UI/Theme.swift)
-//   APP_GRID=1 Alba           draw the 8 pt grid and the layout probes over the window
+// Alba: a wallpaper with a live clock, drawn behind the desktop widgets.
+//   Alba                        the app (menu bar only, no Dock icon)
+//   APP_SNAPSHOT=<dir> Alba     render the wallpaper and the Settings window to PNGs, then quit (tools/snap.sh)
+//   APP_GRID=1 Alba             draw the 4 pt grid over Settings
 
 @main
 struct AlbaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel(container: Store.makeContainer())
 
     var body: some Scene {
-        Window("Alba", id: "main") {
-            ContentView()
-                .environment(model)
-                .themed()
-                .overlay { if GridOverlay.enabled { GridOverlay() } }
-                .frame(minWidth: 760, minHeight: 480)
-        }
-        .modelContainer(model.container)
-        .defaultSize(width: 1100, height: 720)
-        .windowToolbarStyle(.unified)
-        .commands {
-            SidebarCommands()
-            ToolbarCommands()
-            CommandGroup(replacing: .newItem) {
-                Button("New Item") { model.addItem() }
-                    .keyboardShortcut("n")
-            }
+        MenuBarExtra("Alba", systemImage: "clock") {
+            MenuContent()
         }
 
-        Settings {
+        Window("Ajustes de Alba", id: SettingsView.windowID) {
             SettingsView()
-                .environment(model)
-                .themed()
+                .overlay { if GridOverlay.enabled { GridOverlay() } }
         }
         .windowResizability(.contentSize)
+        .defaultLaunchBehavior(AppDelegate.isFirstLaunch || Snapshot.requested ? .presented : .suppressed)
+    }
+}
+
+struct MenuContent: View {
+    @Environment(\.openWindow) private var openWindow
+    @State private var visible = DesktopLayer.shared.isVisible
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+
+    var body: some View {
+        Button("Ajustes…") {
+            openWindow(id: SettingsView.windowID)
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
+        Toggle("Mostrar fondo", isOn: $visible)
+            .keyboardShortcut("f")
+            .onChange(of: visible) { _, new in DesktopLayer.shared.isVisible = new }
+        Toggle("Abrir al iniciar sesión", isOn: $opensAtLogin)
+            .onChange(of: opensAtLogin) { _, on in
+                if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+            }
+        Divider()
+        Button("Salir de Alba") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let isFirstLaunch = !UserDefaults.standard.bool(forKey: "launchedBefore")
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Started from a terminal, the process is not a foreground app yet.
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-
-    /// The self-test's result becomes the exit code, after a normal quit.
-    func applicationWillTerminate(_ notification: Notification) {
-        if SelfTest.requested { exit(SelfTest.exitCode) }
-    }
-}
-
-/// Where the data lives: ~/Library/Application Support/Alba/Alba.store
-enum Store {
-    /// True when APP_STORE points somewhere else (tests, snapshots, seed data).
-    static var isOverridden: Bool {
-        !(ProcessInfo.processInfo.environment["APP_STORE"] ?? "").isEmpty
-    }
-
-    static var url: URL {
-        if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
-            return URL(fileURLWithPath: path)
+        if Snapshot.requested {
+            Snapshot.run()
+            return
         }
-        let dir = URL.applicationSupportDirectory.appending(path: "Alba", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appending(path: "Alba.store")
-    }
-
-    static func makeContainer() -> ModelContainer {
-        do {
-            return try ModelContainer(for: Item.self, configurations: ModelConfiguration(url: url))
-        } catch {
-            fatalError("Could not open the database at \(url.path): \(error)")
+        DesktopLayer.shared.refresh()
+        WallpaperSync.apply()
+        if Self.isFirstLaunch {
+            // A wallpaper should come back after a restart.
+            try? SMAppService.mainApp.register()
+            UserDefaults.standard.set(true, forKey: "launchedBefore")
+            NSApp.activate()
         }
     }
 }

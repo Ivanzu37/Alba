@@ -2,83 +2,92 @@ import AppKit
 import IOKit.pwr_mgt
 import SwiftUI
 
-/// Screenshot mode.
-///   APP_STORE=/tmp/test.store APP_SNAPSHOT=/tmp/shots ~/Applications/Alba.app/Contents/MacOS/Alba
-/// writes <page>-light.png and <page>-dark.png for every sidebar page, and
-/// settings-<tab>-light.png and settings-<tab>-dark.png for every Settings tab, then quits.
-/// Each PNG gets a <page>-<mode>-layout.json with the grid probes (tools/check-layout.swift).
-/// APP_SNAPSHOT_PAGES=all,starred limits the pages. Add "settings" to include Settings.
-/// Add APP_ACCENT=<id> to see the pages in another accent.
+/// Snapshot mode: APP_SNAPSHOT=/tmp/Alba-shots Alba (tools/snap.sh)
+///   wallpaper.png            the wallpaper at 1470x956 pt, clock frozen at Friday 11 December 21:31
+///   wallpaper-widgets.png    the same with grey boxes for a typical widget layout
+///   wallpaper-long.png       the longest weekday and month, 23:58, with the widget boxes
+///   settings-light.png / settings-dark.png   the Settings window
+/// Then quits. Never shows the desktop layer and never touches the macOS wallpaper.
 enum Snapshot {
-    static func runIfRequested(model: AppModel, openSettings: OpenSettingsAction) {
-        let env = ProcessInfo.processInfo.environment
-        guard let dir = env["APP_SNAPSHOT"], !dir.isEmpty else { return }
-        // Snapshots never run against the real database.
-        guard Store.isOverridden else {
-            print("SNAPSHOT refused: set APP_STORE to a file in /tmp")
-            NSApp.terminate(nil)
-            return
-        }
-        let only = env["APP_SNAPSHOT_PAGES"].map { Set($0.split(separator: ",").map(String.init)) }
+    static var requested: Bool { !(ProcessInfo.processInfo.environment["APP_SNAPSHOT"] ?? "").isEmpty }
+
+    /// A typical widget layout on a 13-inch MacBook Air, measured on a 2000x1301 screenshot of a 1470x956 pt screen.
+    private static func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect {
+        CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    private static let widgets: [CGRect] = [
+        box(22, 67, 223, 223),
+        box(268, 67, 467, 223),
+        box(22, 312, 468, 468),
+        box(512, 312, 223, 223),
+        box(512, 557, 223, 223),
+        box(22, 802, 468, 223),
+        box(1461, 661, 468, 468),
+        box(75, 1200, 1850, 95),
+    ]
+
+    static func run() {
+        let dir = ProcessInfo.processInfo.environment["APP_SNAPSHOT"]!
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let friday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21, minute: 31))!
+        let wednesday = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 30, hour: 23, minute: 58))!
+        render(WallpaperView(fixedDate: friday), to: "\(dir)/wallpaper.png", guides: false)
+        render(WallpaperView(fixedDate: friday), to: "\(dir)/wallpaper-widgets.png", guides: true)
+        render(WallpaperView(fixedDate: wednesday), to: "\(dir)/wallpaper-long.png", guides: true)
+
         Task {
-            // A sleeping display gives screencapture nothing. Declaring user
-            // activity wakes it; the assertion keeps it on until the run quits.
-            var activity: IOPMAssertionID = 0
-            IOPMAssertionDeclareUserActivity("Snapshots" as CFString, kIOPMUserActiveLocal, &activity)
             var awake: IOPMAssertionID = 0
-            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
-                                        IOPMAssertionLevel(kIOPMAssertionLevelOn), "Snapshots" as CFString, &awake)
-            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            IOPMAssertionDeclareUserActivity("Snapshots" as CFString, kIOPMUserActiveLocal, &awake)
             try? await Task.sleep(for: .seconds(1.5))
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
-                for page in SidebarItem.allCases where only?.contains(page.rawValue) ?? true {
-                    model.sidebar = page
-                    try? await Task.sleep(for: .seconds(0.8))
-                    capture(to: "\(dir)/\(page.rawValue)-\(mode).png")
-                }
-            }
-            if only == nil || only?.contains("settings") == true {
-                let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
-                openSettings()
-                try? await Task.sleep(for: .seconds(1))
-                for mode in ["light", "dark"] {
-                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
-                    for tab in SettingsTab.allCases {
-                        model.settingsTab = tab
-                        try? await Task.sleep(for: .seconds(0.8))
-                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
-                        capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
-                    }
-                }
+                try? await Task.sleep(for: .seconds(0.8))
+                capture(to: "\(dir)/settings-\(mode).png")
             }
             print("SNAPSHOT done \(dir)")
-            // An open sheet refuses terminate, and the run would wait forever.
-            for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
             NSApp.terminate(nil)
         }
     }
 
-    /// Captures the real window with screencapture, so glass, sidebars, and
-    /// materials look exactly as on screen. That needs Screen Recording
-    /// permission for the app that started this one (usually your terminal).
-    /// Without it, falls back to drawing the view hierarchy, which leaves
-    /// sidebars and glass blank.
-    private static func capture(to path: String, window: NSWindow? = nil) {
-        // Another app can hide this one while snapshots run (computer use hides
-        // apps it does not control). Hidden windows cannot be captured.
-        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
-        guard let window = window ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else {
-            print("SNAPSHOT no window")
+    private static func render(_ view: WallpaperView, to path: String, guides: Bool) {
+        let size = CGSize(width: 1470, height: 956) // grid: ok 13-inch MacBook Air in points
+        let factor = size.width / 2000
+        let content = view
+            .frame(width: size.width, height: size.height)
+            .overlay {
+                if guides {
+                    Canvas { context, _ in
+                        for box in widgets {
+                            let rect = CGRect(x: box.minX * factor, y: box.minY * factor,
+                                              width: box.width * factor, height: box.height * factor)
+                            context.fill(Path(roundedRect: rect, cornerRadius: 24 * factor), with: .color(.gray.opacity(0.45)))
+                        }
+                    }
+                }
+            }
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            print("SNAPSHOT could not render \(path)")
             return
         }
-        // Active, like a window someone is using: real accent colors and focus rings.
+        try? data.write(to: URL(fileURLWithPath: path))
+        print("SNAPSHOT \(path)")
+    }
+
+    /// Captures the real Settings window with screencapture (needs Screen
+    /// Recording for the app that started this one), or draws the views without it.
+    private static func capture(to path: String) {
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey }) else {
+            print("SNAPSHOT no settings window")
+            return
+        }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        let size = window.contentView?.bounds.size ?? .zero
-        GridProbes.shared.write(to: path.replacingOccurrences(of: ".png", with: "-layout.json"), window: size)
         try? FileManager.default.removeItem(atPath: path)
-        // The first capture of a run sometimes misses the window. Try three times.
         for _ in 1...3 {
             let shot = Process()
             shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -96,7 +105,7 @@ enum Snapshot {
         view.cacheDisplay(in: view.bounds, to: rep)
         if let data = rep.representation(using: .png, properties: [:]) {
             try? data.write(to: URL(fileURLWithPath: path))
-            print("SNAPSHOT \(path) (fallback: no Screen Recording permission, sidebars and glass are blank)")
+            print("SNAPSHOT \(path) (fallback drawing)")
         }
     }
 }
