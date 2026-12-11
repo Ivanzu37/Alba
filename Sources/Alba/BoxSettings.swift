@@ -13,7 +13,7 @@ struct BoxSettings: View {
 
     var body: some View {
         Section {
-            BoxPreview(wallpaper: $wallpaper, selected: $selected)
+            FramePreview(wallpaper: $wallpaper, items: \.boxes, selected: $selected)
             HStack {
                 Button("Nueva caja", systemImage: "plus", action: addBox)
                 Spacer()
@@ -123,12 +123,13 @@ struct BoxSettings: View {
     }
 }
 
-/// The screen in miniature with each box outlined: drag a box to move it, drag
-/// the dot on its corner to resize it.
-struct BoxPreview: View {
+/// The screen in miniature with each item outlined (boxes or widgets): drag one
+/// to move it, drag the dot on its corner to resize it.
+struct FramePreview<Item: Placed>: View {
     @Binding var wallpaper: Wallpaper
+    let items: WritableKeyPath<Wallpaper, [Item]>
     @Binding var selected: UUID?
-    @State private var start: DeskBox?
+    @State private var start: Item?
     private var screen: CGSize { NSScreen.main?.frame.size ?? CGSize(width: 1470, height: 956) } // grid: ok fallback screen
 
     var body: some View {
@@ -140,8 +141,8 @@ struct BoxPreview: View {
                     .scaleEffect(size.width / screen.width, anchor: .topLeading)
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
                     .allowsHitTesting(false)
-                ForEach($wallpaper.boxes) { $box in
-                    outline($box, in: size)
+                ForEach($wallpaper[dynamicMember: items]) { $item in
+                    outline($item, in: size)
                 }
             }
             .clipShape(.rect(cornerRadius: Space.sm))
@@ -150,8 +151,8 @@ struct BoxPreview: View {
         .padding(.vertical, Space.xs)
     }
 
-    private func outline(_ box: Binding<DeskBox>, in size: CGSize) -> some View {
-        let current = box.wrappedValue
+    private func outline(_ item: Binding<Item>, in size: CGSize) -> some View {
+        let current = item.wrappedValue
         let frame = CGRect(x: current.x * size.width, y: current.y * size.height,
                            width: current.width * size.width, height: current.height * size.height)
         let isSelected = selected == current.id
@@ -166,28 +167,28 @@ struct BoxPreview: View {
                     .offset(x: Space.xs, y: Space.xs) // grid: ok the handle straddles the corner
                     .highPriorityGesture(DragGesture(minimumDistance: 0)
                         .onChanged { drag in
-                            let origin = begin(box)
-                            box.wrappedValue.width = min(max(origin.width + drag.translation.width / size.width, 0.06), 1 - origin.x)
-                            box.wrappedValue.height = min(max(origin.height + drag.translation.height / size.height, 0.08), 1 - origin.y)
+                            let origin = begin(item)
+                            item.wrappedValue.width = min(max(origin.width + drag.translation.width / size.width, 0.06), 1 - origin.x)
+                            item.wrappedValue.height = min(max(origin.height + drag.translation.height / size.height, 0.06), 1 - origin.y)
                         }
                         .onEnded { _ in start = nil })
             }
-            .offset(x: frame.minX, y: frame.minY) // grid: ok follows the box on screen
+            .offset(x: frame.minX, y: frame.minY) // grid: ok follows the item on screen
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { drag in
-                    let origin = begin(box)
-                    box.wrappedValue.x = min(max(origin.x + drag.translation.width / size.width, 0), 1 - origin.width)
-                    box.wrappedValue.y = min(max(origin.y + drag.translation.height / size.height, 0), 1 - origin.height)
+                    let origin = begin(item)
+                    item.wrappedValue.x = min(max(origin.x + drag.translation.width / size.width, 0), 1 - origin.width)
+                    item.wrappedValue.y = min(max(origin.y + drag.translation.height / size.height, 0), 1 - origin.height)
                 }
                 .onEnded { _ in start = nil })
             .onTapGesture { selected = current.id }
     }
 
-    /// The box as it was when the drag began.
-    private func begin(_ box: Binding<DeskBox>) -> DeskBox {
-        if let start, start.id == box.wrappedValue.id { return start }
-        start = box.wrappedValue
-        selected = box.wrappedValue.id
-        return box.wrappedValue
+    /// The item as it was when the drag began.
+    private func begin(_ item: Binding<Item>) -> Item {
+        if let start, start.id == item.wrappedValue.id { return start }
+        start = item.wrappedValue
+        selected = item.wrappedValue.id
+        return item.wrappedValue
     }
 }

@@ -79,7 +79,10 @@ struct MenuContent: View {
         }
         Divider()
         Toggle("Mostrar fondo", isOn: $visible)
-            .onChange(of: visible) { _, new in DesktopLayer.shared.isVisible = new }
+            .onChange(of: visible) { _, new in
+                DesktopLayer.shared.isVisible = new
+                WidgetPanels.shared.refresh()
+            }
         Toggle("Gota de cristal", isOn: $droplet)
             .onChange(of: droplet) { Droplet.shared.refresh() }
         Toggle("Abrir al iniciar sesión", isOn: $opensAtLogin)
@@ -108,10 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DesktopLayer.shared.refresh()
         WallpaperSync.apply()
         Droplet.shared.refresh()
+        WidgetPanels.shared.start()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { Droplet.shared.refresh() }
+            MainActor.assumeIsolated {
+                Droplet.shared.refresh()
+                WidgetPanels.shared.refresh()
+            }
         }
         Updater.shared.startAutomaticChecks()
         if Self.isFirstLaunch {

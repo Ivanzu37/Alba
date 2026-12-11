@@ -21,13 +21,14 @@ struct SettingsView: View {
             case .style: StyleSettings(wallpaper: $draft)
             case .background: BackgroundSettings(wallpaper: $draft)
             case .boxes: BoxSettings(wallpaper: $draft)
+            case .widgets: WidgetSettings(wallpaper: $draft)
             case .archive: ArchiveSettings()
             case .extras: ExtrasSettings()
             }
         }
         .formStyle(.grouped)
         .fitsContent(max: 820)
-        .frame(width: 540)
+        .frame(width: 620)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Sección", selection: $tab) {
@@ -52,7 +53,7 @@ struct SettingsView: View {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case clock, style, background, boxes, archive, extras
+    case clock, style, background, boxes, widgets, archive, extras
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -60,6 +61,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .style: "Estilo"
         case .background: "Fondo"
         case .boxes: "Cajas"
+        case .widgets: "Widgets"
         case .archive: "Archivo"
         case .extras: "Extras"
         }

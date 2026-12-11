@@ -24,12 +24,14 @@ nonisolated struct Wallpaper: Codable, Identifiable, Hashable, Sendable {
     var outlineWidth = 0.05
     var glassBox = false
     var boxes: [DeskBox] = []
+    var widgets: [DeskWidget] = []
 
     func duplicate(named name: String) -> Wallpaper {
         var copy = self
         copy.id = UUID()
         copy.name = name
         copy.boxes = boxes.map { var box = $0; box.id = UUID(); return box }
+        copy.widgets = widgets.map { var widget = $0; widget.id = UUID(); return widget }
         return copy
     }
 }
@@ -61,12 +63,65 @@ nonisolated extension Wallpaper {
         outlineWidth = value(.outlineWidth, d.outlineWidth)
         glassBox = value(.glassBox, d.glassBox)
         boxes = value(.boxes, d.boxes)
+        widgets = value(.widgets, d.widgets)
+    }
+}
+
+/// Anything placed on the wallpaper by its frame, as fractions of the screen from the top left.
+nonisolated protocol Placed: Identifiable, Hashable {
+    var id: UUID { get }
+    var x: Double { get set }
+    var y: Double { get set }
+    var width: Double { get set }
+    var height: Double { get set }
+}
+
+/// A frosted card on the wallpaper: free text, what plays in Spotify, or this month's calendar.
+nonisolated struct DeskWidget: Codable, Placed, Sendable {
+    nonisolated enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
+        case text, spotify, calendar
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .text: "Texto"
+            case .spotify: "Spotify"
+            case .calendar: "Calendario"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .text: "text.quote"
+            case .spotify: "music.note"
+            case .calendar: "calendar"
+            }
+        }
+        /// Where a new one appears and how big, before anyone moves it.
+        var start: (x: Double, y: Double, width: Double, height: Double) {
+            switch self {
+            case .text: (0.42, 0.42, 0.22, 0.1)
+            case .spotify: (0.42, 0.56, 0.2, 0.1)
+            case .calendar: (0.66, 0.42, 0.2, 0.3)
+            }
+        }
+    }
+
+    var id = UUID()
+    var kind = Kind.text
+    var x = 0.42
+    var y = 0.42
+    var width = 0.22
+    var height = 0.1
+    var text = "Όλα περνούν"
+
+    init(kind: Kind) {
+        self.kind = kind
+        (x, y, width, height) = kind.start
     }
 }
 
 /// A glass box drawn on the wallpaper that holds desktop folders. Its frame is
 /// a fraction of the screen, from the top left; `items` are names of desktop items.
-nonisolated struct DeskBox: Codable, Identifiable, Hashable, Sendable {
+nonisolated struct DeskBox: Codable, Placed, Sendable {
     var id = UUID()
     var title = "Caja"
     var x = 0.4

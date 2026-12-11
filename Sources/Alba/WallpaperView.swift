@@ -9,7 +9,8 @@ struct DesktopWallpaper: View {
 
     var body: some View {
         let wallpaper = Library.shared.wallpaper(forDisplay: display)
-        WallpaperView(wallpaper: wallpaper)
+        // Spotify lives in its own clickable panel above the icons (WidgetPanels).
+        WallpaperView(wallpaper: wallpaper, drawsSpotify: false)
             .id(wallpaper.id)
             .transition(.opacity)
     }
@@ -19,15 +20,20 @@ struct DesktopWallpaper: View {
 struct WallpaperView: View {
     let wallpaper: Wallpaper
     var fixedDate: Date?
+    var drawsSpotify = true
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Backdrop(wallpaper: wallpaper)
                 ForEach(wallpaper.boxes) { box in
-                    let frame = CGRect(x: geometry.size.width * box.x, y: geometry.size.height * box.y,
-                                       width: geometry.size.width * box.width, height: geometry.size.height * box.height)
-                    BoxView(box: box, wallpaper: wallpaper, frame: frame, screen: geometry.size)
+                    Frost(wallpaper: wallpaper, frame: box.frame(in: geometry.size), screen: geometry.size)
+                }
+                ForEach(wallpaper.widgets) { widget in
+                    if drawsSpotify || widget.kind != .spotify {
+                        WidgetView(widget: widget, wallpaper: wallpaper, frame: widget.frame(in: geometry.size),
+                                   screen: geometry.size, fixedDate: fixedDate)
+                    }
                 }
                 if wallpaper.showClock {
                     ClockView(wallpaper: wallpaper, fixedDate: fixedDate)
@@ -41,13 +47,27 @@ struct WallpaperView: View {
     }
 }
 
-/// A frosted tray on the wallpaper, without text; the desktop icons sit on top of it. The frost is the wallpaper's own backdrop blurred, not system glass:
-/// on the desktop, system glass samples whatever is behind Alba's window and turns grey.
-struct BoxView: View {
-    let box: DeskBox
+extension Placed {
+    func frame(in screen: CGSize) -> CGRect {
+        CGRect(x: screen.width * x, y: screen.height * y, width: screen.width * width, height: screen.height * height)
+    }
+}
+
+/// A frosted tray on the wallpaper, placed at `frame`. The frost is the wallpaper's
+/// own backdrop blurred, not system glass: on the desktop, system glass samples
+/// whatever is behind Alba's window and turns grey. Content goes in `content`.
+struct Frost<Content: View>: View {
     let wallpaper: Wallpaper
     let frame: CGRect
     let screen: CGSize
+    var content: Content
+
+    init(wallpaper: Wallpaper, frame: CGRect, screen: CGSize, @ViewBuilder content: () -> Content = { EmptyView() }) {
+        self.wallpaper = wallpaper
+        self.frame = frame
+        self.screen = screen
+        self.content = content()
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24)
@@ -60,7 +80,9 @@ struct BoxView: View {
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-            .position(x: frame.midX, y: frame.midY) // grid: ok the person places each box
+            .overlay { content }
+            .frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY) // grid: ok the person places each tray
     }
 }
 
