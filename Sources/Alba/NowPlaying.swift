@@ -19,6 +19,11 @@ final class NowPlaying {
     /// False when the adapter cannot run on this macOS.
     private(set) var available = true
 
+    /// The app that last played something, kept across launches. With nothing
+    /// active, a button opens it: a bare "play" would make macOS start Apple Music.
+    @ObservationIgnored private var player = UserDefaults.standard.string(forKey: "musicPlayer")
+    /// A player is active in Now Playing, so commands reach it.
+    @ObservationIgnored private var hasClient = false
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var input: FileHandle?
     @ObservationIgnored private var buffer = Data()
@@ -44,7 +49,18 @@ final class NowPlaying {
     func previous() { send("previous") }
 
     private func send(_ command: String) {
+        guard hasClient else { return openPlayer() }
         input?.write(Data((command + "\n").utf8))
+    }
+
+    /// Opens the last player, or Spotify when nothing has played yet.
+    func openPlayer() {
+        for id in [player, "com.spotify.client"].compactMap({ $0 }) {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                return
+            }
+        }
     }
 
     private func launch() {
@@ -113,7 +129,14 @@ final class NowPlaying {
         playing = event["playing"] as? Bool ?? false
         title = event["title"] as? String
         artist = event["artist"] as? String
-        source = (event["bundleID"] as? String).flatMap(Self.name(of:))
+        // The player's own app when it is one (a Dock web app), else its parent (a browser tab).
+        let candidates = [event["bundleID"], event["parentBundleID"]].compactMap { $0 as? String }
+        hasClient = !candidates.isEmpty
+        if let app = candidates.first(where: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }) {
+            player = app
+            UserDefaults.standard.set(app, forKey: "musicPlayer")
+        }
+        source = player.flatMap(Self.name(of:))
         // Artwork only comes when it changes: absent means unchanged, "" means none.
         if let encoded = event["artwork"] as? String {
             artwork = Data(base64Encoded: encoded).flatMap(NSImage.init(data:))

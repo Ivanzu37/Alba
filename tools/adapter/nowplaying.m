@@ -49,10 +49,12 @@ static void writeLine(NSDictionary *object) {
     fflush(stdout);
 }
 
-static void emit(NSDictionary *info, BOOL playing, NSString *bundleID) {
+static void emit(NSDictionary *info, BOOL playing, NSString *bundleID, NSString *parentBundleID) {
     NSMutableDictionary *event = [NSMutableDictionary dictionary];
     event[@"playing"] = @(playing);
+    // A web app added to the Dock reports its own bundle id and Safari as its parent.
     if (bundleID.length) event[@"bundleID"] = bundleID;
+    if (parentBundleID.length) event[@"parentBundleID"] = parentBundleID;
 
     NSDictionary *strings = @{
         @"title": constant("kMRMediaRemoteNowPlayingInfoTitle"),
@@ -101,6 +103,7 @@ static void refresh(void) {
     __block NSDictionary *info;
     __block BOOL playing = NO;
     __block NSString *bundleID;
+    __block NSString *parentBundleID;
 
     dispatch_group_enter(group);
     getInfo(main, ^(CFDictionaryRef value) {
@@ -117,14 +120,14 @@ static void refresh(void) {
         getClient(main, ^(id client) {
             if (client) {
                 CFStringRef parent = clientParentBundleID ? clientParentBundleID(client) : NULL;
-                CFStringRef own = clientBundleID(client);
-                bundleID = [(__bridge NSString *)(parent ?: own) copy];
+                bundleID = [(__bridge NSString *)clientBundleID(client) copy];
+                parentBundleID = [(__bridge NSString *)parent copy];
             }
             dispatch_group_leave(group);
         });
     }
     dispatch_group_notify(group, main, ^{
-        emit(info.count ? info : nil, playing, bundleID);
+        emit(info.count ? info : nil, playing, bundleID, parentBundleID);
     });
 }
 

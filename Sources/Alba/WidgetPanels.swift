@@ -55,7 +55,7 @@ final class WidgetPanels {
                           width: local.width, height: local.height)
         let panel = panels[widget.id] ?? makePanel()
         panel.setFrame(rect, display: false)
-        panel.contentView = NSHostingView(rootView:
+        panel.contentView = FirstClickHostingView(rootView:
             WidgetView(widget: widget, wallpaper: wallpaper, frame: local, screen: size)
                 .frame(width: size.width, height: size.height)
                 .offset(x: -local.minX, y: -local.minY) // grid: ok shows the slice of the screen this panel covers
@@ -76,4 +76,10 @@ final class WidgetPanels {
         panel.isReleasedWhenClosed = false
         return panel
     }
+}
+
+/// Alba runs in the background, so a click on a panel would otherwise only
+/// bring the panel forward; this lets the first click press the button.
+private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
