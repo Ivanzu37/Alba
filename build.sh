@@ -13,9 +13,14 @@ scratch="$HOME/Library/Developer/$name/build"
 config=release
 [[ " $* " == *" --debug "* ]] && config=debug
 
-# Sign with your Apple Development certificate when you have one (Xcode >
-# Settings > Accounts). Otherwise sign ad hoc, which is fine for your own Mac.
+# Signing: SIGN_IDENTITY if set, else the "Alba" certificate, else an Apple
+# Development certificate, else ad hoc (fine for your own Mac).
 identity="${SIGN_IDENTITY:-}"
+# The "Alba" certificate (self-signed, no personal data) signs releases; an
+# Apple Development certificate would publish its owner's Apple ID inside every download.
+if [[ -z "$identity" ]] && security find-certificate -c Alba >/dev/null 2>&1; then
+  identity=Alba
+fi
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
 fi

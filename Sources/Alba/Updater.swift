@@ -108,8 +108,8 @@ final class Updater {
             try FileManager.default.moveItem(at: download, to: zip)
             try await run("/usr/bin/ditto", ["-x", "-k", zip.path, staging.path])
             let fresh = staging.appending(path: "Alba.app")
-            // Only an app signed by the same team replaces this one.
-            guard try await team(of: fresh) == (try await team(of: target)) else { throw UpdateError.foreignSignature }
+            // Only an app signed with the same certificate replaces this one.
+            guard try await requirement(of: fresh) == (try await requirement(of: target)) else { throw UpdateError.foreignSignature }
             relaunch(replacing: target, with: fresh)
         } catch {
             inform("No se pudo instalar Alba \(release.version)", error.localizedDescription)
@@ -129,14 +129,14 @@ final class Updater {
         NSApp.terminate(nil)
     }
 
-    /// Verifies the signature, then reads the team that signed it.
-    private func team(of app: URL) async throws -> String {
+    /// Verifies the signature, then reads its designated requirement, which names the signing certificate.
+    private func requirement(of app: URL) async throws -> String {
         try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
-        let details = try await run("/usr/bin/codesign", ["-dv", app.path])
-        guard let line = details.split(separator: "\n").first(where: { $0.hasPrefix("TeamIdentifier=") }) else {
+        let details = try await run("/usr/bin/codesign", ["-d", "-r-", app.path])
+        guard let line = details.split(separator: "\n").first(where: { $0.hasPrefix("designated => ") }) else {
             throw UpdateError.foreignSignature
         }
-        return String(line.dropFirst("TeamIdentifier=".count))
+        return String(line)
     }
 
     @discardableResult

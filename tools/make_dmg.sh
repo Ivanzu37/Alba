@@ -7,6 +7,11 @@ here=${0:A:h:h}
 "$here/build.sh"
 
 identity="${SIGN_IDENTITY:-}"
+# The "Alba" certificate (self-signed, no personal data) signs releases; an
+# Apple Development certificate would publish its owner's Apple ID inside every download.
+if [[ -z "$identity" ]] && security find-certificate -c Alba >/dev/null 2>&1; then
+  identity=Alba
+fi
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
 fi
