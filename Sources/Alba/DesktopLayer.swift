@@ -18,9 +18,9 @@ final class DesktopLayer {
     }
 
     var isVisible: Bool {
-        get { UserDefaults.standard.object(forKey: Look.Key.layerVisible) as? Bool ?? Look.layerVisible }
+        get { AppSetting.bool(AppSetting.layerVisible) }
         set {
-            UserDefaults.standard.set(newValue, forKey: Look.Key.layerVisible)
+            UserDefaults.standard.set(newValue, forKey: AppSetting.layerVisible)
             refresh()
         }
     }
@@ -36,12 +36,15 @@ final class DesktopLayer {
             window.ignoresMouseEvents = true
             window.hasShadow = false
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: WallpaperView())
+            window.contentView = NSHostingView(rootView: DesktopWallpaper(display: Desktops.displayID(screen)))
             window.setFrame(screen.frame, display: false)
             window.orderFront(nil)
             windows.append(window)
         }
     }
+
+    /// The desktop-level window on a screen, for snapshots.
+    var windowNumbers: [Int] { windows.map(\.windowNumber) }
 }
 
 /// Puts the backdrop (without the clock) on the real macOS wallpaper too, so
@@ -51,50 +54,63 @@ final class DesktopLayer {
 enum WallpaperSync {
     private static let originalKey = "originalWallpaper"
 
-    private static var folder: URL {
-        let dir = URL.applicationSupportDirectory.appending(path: "Alba", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
+    /// Sets the macOS wallpaper of the desktop showing on each screen.
+    /// macOS keeps one wallpaper per desktop, so this runs again after every desktop change.
     static func apply() {
+        guard AppSetting.bool(AppSetting.syncWallpaper) else { return restore() }
         let defaults = UserDefaults.standard
-        let enabled = defaults.object(forKey: Look.Key.syncWallpaper) as? Bool ?? Look.syncWallpaper
-        guard enabled else { return restore() }
         if defaults.string(forKey: originalKey) == nil, let screen = NSScreen.main,
-           let current = NSWorkspace.shared.desktopImageURL(for: screen) {
+           let current = NSWorkspace.shared.desktopImageURL(for: screen), !current.path.contains("/Alba/") {
             defaults.set(current.path, forKey: originalKey)
         }
-        guard let url = renderBackdrop() else { return }
         for screen in NSScreen.screens {
+            let wallpaper = Library.shared.wallpaper(forDisplay: Desktops.displayID(screen))
+            guard let url = file(for: wallpaper, on: screen),
+                  NSWorkspace.shared.desktopImageURL(for: screen) != url else { continue }
             try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
         }
+        removeUnused()
     }
 
     private static func restore() {
         guard let path = UserDefaults.standard.string(forKey: originalKey) else { return }
-        let url = URL(fileURLWithPath: path)
         for screen in NSScreen.screens {
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            try? NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: path), for: screen, options: [:])
         }
         UserDefaults.standard.removeObject(forKey: originalKey)
     }
 
-    /// macOS caches wallpapers by file name, so every render gets a new name
-    /// and the old ones are removed.
-    private static func renderBackdrop() -> URL? {
-        guard let screen = NSScreen.main else { return nil }
-        let renderer = ImageRenderer(content: Backdrop().frame(width: screen.frame.width, height: screen.frame.height))
-        renderer.scale = screen.backingScaleFactor
-        guard let image = renderer.cgImage else { return nil }
-        let rep = NSBitmapImageRep(cgImage: image)
-        guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
-        let old = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let url = folder.appending(path: "fondo-\(Int(Date.now.timeIntervalSince1970)).png")
-        do { try data.write(to: url) } catch { return nil }
-        for file in old where file.lastPathComponent.hasPrefix("fondo-") && file != url {
-            try? FileManager.default.removeItem(at: file)
+    /// One PNG per look and screen size. The name carries the look, so macOS,
+    /// which caches wallpapers by file name, never shows a stale one.
+    private static func name(for wallpaper: Wallpaper, size: CGSize) -> String {
+        let key = [wallpaper.stripeLight, wallpaper.stripeDark, String(wallpaper.stripeWidth),
+                   "\(Int(size.width))x\(Int(size.height))"].joined(separator: "-")
+        return "fondo-" + key.replacingOccurrences(of: "#", with: "").replacingOccurrences(of: ".", with: "_") + ".png"
+    }
+
+    private static func file(for wallpaper: Wallpaper, on screen: NSScreen) -> URL? {
+        if wallpaper.background == .image {
+            return wallpaper.imagePath.isEmpty ? nil : URL(fileURLWithPath: wallpaper.imagePath)
         }
+        let url = Library.folder.appending(path: name(for: wallpaper, size: screen.frame.size))
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let renderer = ImageRenderer(content: Backdrop(wallpaper: wallpaper)
+            .frame(width: screen.frame.width, height: screen.frame.height))
+        renderer.scale = screen.backingScaleFactor
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+              (try? data.write(to: url)) != nil else { return nil }
         return url
+    }
+
+    /// Other desktops still point at their files, so only looks no longer in the archive go.
+    private static func removeUnused() {
+        let keep = Set(NSScreen.screens.flatMap { screen in
+            Library.shared.wallpapers.map { name(for: $0, size: screen.frame.size) }
+        })
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: Library.folder.path)) ?? []
+        for file in files where file.hasPrefix("fondo-") && !keep.contains(file) {
+            try? FileManager.default.removeItem(at: Library.folder.appending(path: file))
+        }
     }
 }

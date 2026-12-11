@@ -2,26 +2,33 @@ import AppKit
 import SwiftUI
 import AlbaKit
 
-/// The whole wallpaper for one screen: the backdrop and the live clock.
-/// `fixedDate` freezes the clock for snapshots.
-struct WallpaperView: View {
-    var fixedDate: Date?
+/// The wallpaper one screen shows now: the background of the desktop on that
+/// screen. Changing desktops fades to that desktop's background.
+struct DesktopWallpaper: View {
+    let display: String
 
-    @AppStorage(Look.Key.clockX) private var clockX = Look.clockX
-    @AppStorage(Look.Key.clockY) private var clockY = Look.clockY
-    @AppStorage(Look.Key.clockSize) private var clockSize = Look.clockSize
-    @AppStorage(Look.Key.showClock) private var showClock = Look.showClock
-    @AppStorage(Look.Key.showDate) private var showDate = Look.showDate
-    @AppStorage(Look.Key.ink) private var ink = Look.ink
+    var body: some View {
+        let wallpaper = Library.shared.wallpaper(forDisplay: display)
+        WallpaperView(wallpaper: wallpaper)
+            .id(wallpaper.id)
+            .transition(.opacity)
+    }
+}
+
+/// One background with its clock. `fixedDate` freezes the clock for snapshots and thumbnails.
+struct WallpaperView: View {
+    let wallpaper: Wallpaper
+    var fixedDate: Date?
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Backdrop()
-                if showClock {
-                    ClockView(fixedDate: fixedDate, size: clockSize, ink: Color(hex: ink), showDate: showDate)
+                Backdrop(wallpaper: wallpaper)
+                if wallpaper.showClock {
+                    ClockView(wallpaper: wallpaper, fixedDate: fixedDate)
                         .fixedSize()
-                        .position(x: geometry.size.width * clockX, y: geometry.size.height * clockY) // grid: ok the person places the clock
+                        .position(x: geometry.size.width * wallpaper.clockX, // grid: ok the person places the clock
+                                  y: geometry.size.height * wallpaper.clockY)
                 }
             }
         }
@@ -32,19 +39,15 @@ struct WallpaperView: View {
 /// Stripes or a picture, without the clock. Also rendered to a file for the
 /// real macOS wallpaper (lock screen, Mission Control).
 struct Backdrop: View {
-    @AppStorage(Look.Key.background) private var background = Look.background
-    @AppStorage(Look.Key.stripeLight) private var light = Look.stripeLight
-    @AppStorage(Look.Key.stripeDark) private var dark = Look.stripeDark
-    @AppStorage(Look.Key.stripeWidth) private var stripeWidth = Look.stripeWidth
-    @AppStorage(Look.Key.imagePath) private var imagePath = Look.imagePath
+    let wallpaper: Wallpaper
 
     var body: some View {
-        if background == Background.image.rawValue, let image = NSImage(contentsOfFile: imagePath) {
+        if wallpaper.background == .image, let image = NSImage(contentsOfFile: wallpaper.imagePath) {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFill()
         } else {
-            Stripes(light: Color(hex: light), dark: Color(hex: dark), width: stripeWidth)
+            Stripes(light: Color(hex: wallpaper.stripeLight), dark: Color(hex: wallpaper.stripeDark), width: wallpaper.stripeWidth)
         }
     }
 }
@@ -69,13 +72,11 @@ struct Stripes: View {
     }
 }
 
-/// "VIERNES / 11 de diciembre" beside a large "21:31", sharing one baseline.
-/// The minute digits roll over when the time changes.
+/// "VIERNES / 11 de diciembre" beside a large "21:31", on one baseline,
+/// optionally on a Liquid Glass card. The time blurs into the next minute.
 struct ClockView: View {
+    let wallpaper: Wallpaper
     var fixedDate: Date?
-    var size: Double
-    var ink: Color
-    var showDate: Bool
 
     var body: some View {
         if let fixedDate {
@@ -88,25 +89,30 @@ struct ClockView: View {
     }
 
     private func face(_ text: ClockText) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: size * 0.1) {
-            if showDate {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(text.weekday)
-                        .font(.system(size: size * 0.17, weight: .bold, design: .serif))
-                        .tracking(size * 0.01)
-                    Text(text.day)
-                        .font(.system(size: size * 0.24, weight: .semibold, design: .serif))
+        let size = wallpaper.clockSize
+        let ink = Color(hex: wallpaper.ink)
+        let rim = wallpaper.outline ? wallpaper.outlineWidth * size : 0
+        return HStack(alignment: .lastTextBaseline, spacing: size * 0.1) {
+            if wallpaper.showDate {
+                VStack(alignment: .leading, spacing: size * 0.02) {
+                    GlyphLabel(run: GlyphRun(text.weekday, size: size * 0.17, weight: .bold, tracking: size * 0.01),
+                               style: .solid, ink: ink, rim: rim * 0.45)
+                    GlyphLabel(run: GlyphRun(text.day, size: size * 0.24, weight: .semibold),
+                               style: .solid, ink: ink, rim: rim * 0.45)
                 }
             }
-            Text(text.time)
-                .font(.system(size: size, weight: .bold, design: .serif))
-                .tracking(-size * 0.02)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .opacity(0.85)
+            GlyphLabel(run: GlyphRun(text.time, size: size, weight: .bold, tracking: -size * 0.02),
+                       style: wallpaper.typeStyle, ink: ink.opacity(wallpaper.typeStyle == .solid ? 0.85 : 1), rim: rim)
+                .id(text.time)
+                .transition(.blurReplace)
         }
-        .foregroundStyle(ink)
-        .lineLimit(1)
+        .padding(.horizontal, wallpaper.glassBox ? size * 0.2 : 0)
+        .padding(.vertical, wallpaper.glassBox ? size * 0.14 : 0)
+        .background {
+            if wallpaper.glassBox {
+                Color.clear.glassEffect(.regular, in: .rect(cornerRadius: size * 0.22))
+            }
+        }
         .animation(.smooth(duration: 0.9), value: text)
     }
 }
