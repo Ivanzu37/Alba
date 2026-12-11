@@ -1,7 +1,10 @@
 import AppKit
 
 /// What Spotify is playing. Spotify announces every change with a distributed
-/// notification; the details and the cover come from its AppleScript dictionary.
+/// notification that already carries the song, artist, state and track id, and
+/// listening to it needs no permission. The cover comes from Spotify's public
+/// oEmbed endpoint. AppleScript (the "control Spotify" permission) is only used
+/// for the buttons and to read the song once when Alba starts.
 /// Alba never launches Spotify by asking: it only talks to it while it runs.
 @MainActor
 @Observable
@@ -18,15 +21,15 @@ final class SpotifyNow {
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var artworkURL: String?
-    @ObservationIgnored private var timer: Timer?
 
     func start() {
         guard !started, !Snapshot.requested else { return }
         started = true
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { SpotifyNow.shared.refresh() }
+        ) { note in
+            let info = note.userInfo ?? [:]
+            MainActor.assumeIsolated { SpotifyNow.shared.apply(info) }
         }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { note in
@@ -35,10 +38,24 @@ final class SpotifyNow {
                 MainActor.assumeIsolated { SpotifyNow.shared.refresh() }
             }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
-            MainActor.assumeIsolated { SpotifyNow.shared.refresh() }
-        }
         refresh()
+    }
+
+    /// A PlaybackStateChanged notification: "Player State" is Playing, Paused or Stopped.
+    func apply(_ info: [AnyHashable: Any]) {
+        running = true
+        let state = info["Player State"] as? String
+        playing = state == "Playing"
+        guard state != "Stopped" else {
+            title = nil
+            artist = nil
+            artwork = nil
+            artworkURL = nil
+            return
+        }
+        if let name = info["Name"] as? String, !name.isEmpty { title = name }
+        if let by = info["Artist"] as? String { artist = by }
+        if let track = info["Track ID"] as? String { loadCover(track: track) }
     }
 
     /// Sample music for snapshots.
@@ -49,6 +66,8 @@ final class SpotifyNow {
         artist = "SZA"
     }
 
+    /// Reads the song with AppleScript: at start and after a button. Without the
+    /// permission the notifications still keep the card up to date from the next change.
     func refresh() {
         running = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
         guard running else {
@@ -64,7 +83,7 @@ final class SpotifyNow {
             tell application id "com.spotify.client"
                 if player state is stopped then return {"stopped", "", "", ""}
                 set t to current track
-                return {player state as text, name of t, artist of t, artwork url of t}
+                return {player state as text, name of t, artist of t, id of t}
             end tell
             """)
             let field = { (index: Int) in reply.atIndex(index)?.stringValue ?? "" }
@@ -72,7 +91,7 @@ final class SpotifyNow {
             title = field(2).isEmpty ? nil : field(2)
             artist = field(3).isEmpty ? nil : field(3)
             problem = nil
-            loadArtwork(field(4))
+            loadCover(track: field(4))
         } catch {
             problem = error.localizedDescription
         }
@@ -90,23 +109,52 @@ final class SpotifyNow {
 
     private func command(_ verb: String) {
         guard running else { return open() }
-        _ = try? run("tell application id \"com.spotify.client\" to \(verb)")
-        refresh()
+        do {
+            try run("tell application id \"com.spotify.client\" to \(verb)")
+            refresh()
+        } catch {
+            // Without the "control Spotify" permission, the media keys still reach whatever plays.
+            switch verb {
+            case "next track": mediaKey(17)
+            case "previous track": mediaKey(18)
+            default: mediaKey(16)
+            }
+        }
     }
 
-    private func loadArtwork(_ link: String) {
-        guard link != artworkURL else { return }
-        artworkURL = link
-        guard let url = URL(string: link), url.scheme == "https" else {
-            artwork = nil
-            return
+    /// Presses a media key (NX_KEYTYPE_PLAY 16, NEXT 17, PREVIOUS 18) like the keyboard's.
+    private func mediaKey(_ key: Int) {
+        for down in [true, false] {
+            let state = down ? 0xA : 0xB
+            NSEvent.otherEvent(with: .systemDefined, location: .zero,
+                               modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
+                               timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+                               data1: (key << 16) | (state << 8), data2: -1)?
+                .cgEvent?.post(tap: .cghidEventTap)
         }
+    }
+
+    /// "spotify:track:ID" -> the cover image through https://open.spotify.com/oembed.
+    private func loadCover(track: String) {
+        guard track != artworkURL else { return }
+        artworkURL = track
+        let parts = track.split(separator: ":")
+        guard parts.count == 3, parts[0] == "spotify",
+              let page = URL(string: "https://open.spotify.com/\(parts[1])/\(parts[2])"),
+              var request = URLComponents(string: "https://open.spotify.com/oembed") else { return }
+        request.queryItems = [URLQueryItem(name: "url", value: page.absoluteString)]
+        guard let endpoint = request.url else { return }
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), link == artworkURL else { return }
-            artwork = NSImage(data: data)
+            struct Embed: Decodable { let thumbnail_url: URL }
+            guard let (json, _) = try? await URLSession.shared.data(from: endpoint),
+                  let embed = try? JSONDecoder().decode(Embed.self, from: json),
+                  let (image, _) = try? await URLSession.shared.data(from: embed.thumbnail_url),
+                  track == artworkURL else { return }
+            artwork = NSImage(data: image)
         }
     }
 
+    @discardableResult
     private func run(_ source: String) throws -> NSAppleEventDescriptor {
         var error: NSDictionary?
         let result = NSAppleScript(source: source)?.executeAndReturnError(&error)

@@ -34,6 +34,8 @@ struct WidgetSettings: View {
                     SpotifyStatus()
                 case .calendar:
                     CalendarStatus()
+                case .weather:
+                    WeatherStatus()
                 }
                 Button("Quitar widget", role: .destructive) {
                     wallpaper.widgets.removeAll { $0.id == widget.id }
@@ -74,6 +76,22 @@ private struct CalendarStatus: View {
         case .granted:
             let count = feed.entries.count
             LabeledContent("Este mes", value: count == 1 ? "1 evento o tarea" : "\(count) eventos y tareas")
+        }
+    }
+}
+
+private struct WeatherStatus: View {
+    var body: some View {
+        let weather = WeatherFeed.shared
+        switch weather.access {
+        case .denied:
+            LabeledContent("Sin permiso de Localización") {
+                Button("Abrir Privacidad", action: WeatherFeed.openPrivacySettings)
+            }
+        case .unknown:
+            LabeledContent("Tiempo", value: "Esperando permiso de Localización…")
+        case .granted:
+            LabeledContent(weather.place ?? "Aquí", value: weather.temperature.map { "\(Int($0.rounded()))°" } ?? "Cargando…")
         }
     }
 }

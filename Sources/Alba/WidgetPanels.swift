@@ -30,6 +30,7 @@ final class WidgetPanels {
         let kinds = Set(Library.shared.wallpapers.flatMap { $0.widgets.map(\.kind) })
         if kinds.contains(.calendar) { CalendarFeed.shared.start() }
         if kinds.contains(.spotify) { SpotifyNow.shared.start() }
+        if kinds.contains(.weather) { WeatherFeed.shared.start() }
 
         var shown = Set<UUID>()
         if DesktopLayer.shared.isVisible {

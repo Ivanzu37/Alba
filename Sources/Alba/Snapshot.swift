@@ -38,7 +38,8 @@ enum Snapshot {
         var boxed = base
         boxed.glassBox = true
         var cards = base
-        cards.widgets = [DeskWidget(kind: .text), DeskWidget(kind: .spotify), DeskWidget(kind: .calendar)]
+        cards.widgets = [DeskWidget(kind: .text), DeskWidget(kind: .spotify), DeskWidget(kind: .calendar), DeskWidget(kind: .weather)]
+        WeatherFeed.shared.showSample()
         CalendarFeed.shared.showSample()
         SpotifyNow.shared.showSample()
         var trays = base

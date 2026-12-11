@@ -16,6 +16,8 @@
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>Alba coloca las carpetas del escritorio en sus cajas (Finder) y muestra y controla lo que suena en Spotify.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Alba muestra tus eventos del mes en el widget de calendario del fondo.</string>
+<key>NSLocationUsageDescription</key><string>Alba usa la ubicación del Mac para mostrar el tiempo de donde estás en el widget del tiempo.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Alba usa la ubicación del Mac para mostrar el tiempo de donde estás en el widget del tiempo.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Alba muestra tus tareas con fecha en el widget de calendario del fondo.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AlbaKit
 
 /// A widget on its frosted tray.
 struct WidgetView: View {
@@ -16,8 +17,50 @@ struct WidgetView: View {
             case .text: TextCard(text: widget.text, ink: ink, size: frame.size)
             case .spotify: SpotifyCard(ink: ink, size: frame.size)
             case .calendar: CalendarCard(ink: ink, size: frame.size, fixedDate: fixedDate)
+            case .weather: WeatherCard(ink: ink, size: frame.size)
             }
         }
+    }
+}
+
+/// The weather now: sky, temperature, today's high and low, and the place.
+struct WeatherCard: View {
+    let ink: Color
+    let size: CGSize
+
+    var body: some View {
+        let weather = WeatherFeed.shared
+        let unit = min(size.height, size.width * 0.5)
+        let sky = WeatherCode.describe(weather.code ?? -1, isDay: weather.isDay)
+        HStack(spacing: unit * 0.14) {
+            Image(systemName: sky.symbol)
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: unit * 0.44))
+                .shadow(color: ink.opacity(0.35), radius: 1.5)
+                .frame(width: unit * 0.56)
+            VStack(alignment: .leading, spacing: unit * 0.02) {
+                Text(weather.temperature.map { "\(Int($0.rounded()))°" } ?? "–°")
+                    .font(.system(size: unit * 0.4, weight: .semibold, design: .serif))
+                Text(weather.access == .denied ? "Sin permiso de ubicación" : sky.text)
+                    .font(.system(size: unit * 0.13, weight: .medium))
+                if let high = weather.high, let low = weather.low {
+                    Text("Máx. \(Int(high.rounded()))° · Mín. \(Int(low.rounded()))°")
+                        .font(.system(size: unit * 0.11))
+                        .foregroundStyle(ink.opacity(0.6))
+                }
+                if let place = weather.place {
+                    Text(place)
+                        .font(.system(size: unit * 0.11))
+                        .foregroundStyle(ink.opacity(0.6))
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(ink)
+        .padding(unit * 0.14)
+        .frame(width: size.width, height: size.height)
     }
 }
 
