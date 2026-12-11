@@ -65,7 +65,12 @@ struct MenuContent: View {
             }
         }
         Button("Ajustes…") { SettingsWindow.show() }
-        .keyboardShortcut(",")
+            .keyboardShortcut(",")
+        if let release = Updater.shared.available {
+            Button("Instalar Alba \(release.version)…") { Task { await Updater.shared.install(release) } }
+        } else {
+            Button("Buscar actualizaciones…") { Task { await Updater.shared.check(userInitiated: true) } }
+        }
         Divider()
         Toggle("Mostrar fondo", isOn: $visible)
             .onChange(of: visible) { _, new in DesktopLayer.shared.isVisible = new }
@@ -100,10 +105,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated {
-                Droplet.shared.refresh()
-                    }
+            MainActor.assumeIsolated { Droplet.shared.refresh() }
         }
+        Updater.shared.startAutomaticChecks()
         if Self.isFirstLaunch {
             // A wallpaper should come back after a restart.
             try? SMAppService.mainApp.register()

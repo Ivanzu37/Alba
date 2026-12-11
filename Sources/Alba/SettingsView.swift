@@ -269,6 +269,7 @@ struct ExtrasSettings: View {
     @AppStorage(AppSetting.droplet) private var droplet = true
     @AppStorage(AppSetting.dropMotion) private var motion = DropMotion.fade
     @AppStorage(AppSetting.syncWallpaper) private var syncWallpaper = true
+    @AppStorage(Updater.autoCheckKey) private var autoUpdate = true
     @State private var trusted = AXIsProcessTrusted()
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -310,6 +311,19 @@ struct ExtrasSettings: View {
                 .onChange(of: opensAtLogin) { _, on in
                     if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
                 }
+        }
+
+        Section("Actualizaciones") {
+            Toggle("Buscar actualizaciones cada día", isOn: $autoUpdate)
+                .onChange(of: autoUpdate) { Updater.shared.startAutomaticChecks() }
+            LabeledContent("Alba \(Updater.currentVersion)") {
+                if let release = Updater.shared.available {
+                    Button("Instalar \(release.version)") { Task { await Updater.shared.install(release) } }
+                } else {
+                    Button("Buscar ahora") { Task { await Updater.shared.check(userInitiated: true) } }
+                        .disabled(Updater.shared.busy)
+                }
+            }
         }
     }
 }
