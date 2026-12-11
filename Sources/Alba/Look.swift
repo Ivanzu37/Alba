@@ -60,6 +60,7 @@ enum AppSetting {
     static let syncWallpaper = "syncWallpaper"
     static let layerVisible = "layerVisible"
     static let droplet = "droplet"
+    static let dropMotion = "dropMotion"
 
     static func bool(_ key: String, default value: Bool = true) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value

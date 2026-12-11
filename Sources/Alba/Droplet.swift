@@ -10,14 +10,19 @@ import SwiftUI
 final class Droplet {
     static let shared = Droplet()
 
-    /// The element under the cursor, in screen points with the origin at the top left of the main screen.
+    /// The last element under the cursor, in screen points from the top left of
+    /// the main screen. Kept while the drop fades out, so it melts where it was.
     private(set) var target: CGRect?
+    private(set) var visible = false
+    /// Changes with every new element in fade mode, so the old drop and the new one cross-fade.
+    private(set) var generation = 0
 
     @ObservationIgnored private var windows: [NSWindow] = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastPoint: CGPoint?
     @ObservationIgnored private var probing = false
     @ObservationIgnored private let probe = ElementProbe()
+    @ObservationIgnored private var hiding: Task<Void, Never>?
 
     static func requestAccess() {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -50,11 +55,7 @@ final class Droplet {
         windows.forEach { $0.orderOut(nil) }
         windows = []
         target = nil
-    }
-
-    /// Shows the drop on a fixed rectangle, for snapshots.
-    func pin(_ rect: CGRect) {
-        target = rect
+        visible = false
     }
 
     private func tick() {
@@ -73,8 +74,32 @@ final class Droplet {
     }
 
     private func update(_ rect: CGRect?) {
-        guard rect != target else { return }
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.62)) { target = rect }
+        guard let rect else {
+            // Crossing the gap between two buttons must not blink the drop off and on.
+            guard visible, hiding == nil else { return }
+            hiding = Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.45)) { visible = false }
+                hiding = nil
+            }
+            return
+        }
+        hiding?.cancel()
+        hiding = nil
+        guard !visible || rect != target else { return }
+        if !visible {
+            target = rect
+            generation += 1
+            withAnimation(.easeOut(duration: 0.3)) { visible = true }
+        } else if DropMotion.current == .slide {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) { target = rect }
+        } else {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                target = rect
+                generation += 1
+            }
+        }
     }
 
     private static var mainHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
@@ -151,14 +176,31 @@ private nonisolated final class ElementProbe: Sendable {
     }
 }
 
-/// The drop on one screen. It keeps its identity while moving between
-/// elements, so it slides and stretches from one to the next.
+/// How the drop gets from one element to the next.
+enum DropMotion: String, CaseIterable, Identifiable {
+    case fade, slide
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .fade: "Fundido suave"
+        case .slide: "Deslizar"
+        }
+    }
+
+    static var current: DropMotion {
+        UserDefaults.standard.string(forKey: AppSetting.dropMotion).flatMap(DropMotion.init) ?? .fade
+    }
+}
+
+/// The drop on one screen. It appears and melts in place; between elements it
+/// cross-fades (each element gets its own drop) or slides (one drop stretches across).
 struct DropletView: View {
     let screen: CGRect
 
     var body: some View {
+        let drop = Droplet.shared
         ZStack(alignment: .topLeading) {
-            if let target = Droplet.shared.target, screen.intersects(target) {
+            if let target = drop.target, screen.intersects(target) {
                 let local = target.offsetBy(dx: -screen.minX, dy: -screen.minY).insetBy(dx: -6, dy: -2)
                 let shape = RoundedRectangle(cornerRadius: min(local.height / 2, 18))
                 Color.clear
@@ -167,8 +209,11 @@ struct DropletView: View {
                     .overlay { shape.strokeBorder(.white.opacity(0.8), lineWidth: 1) }
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                     .frame(width: local.width, height: local.height)
+                    .scaleEffect(drop.visible ? 1 : 0.92)
+                    .opacity(drop.visible ? 1 : 0)
                     .offset(x: local.minX, y: local.minY) // grid: ok follows the element under the cursor
-                    .transition(.scale(scale: 0.2).combined(with: .opacity))
+                    .id(DropMotion.current == .fade ? drop.generation : 0)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

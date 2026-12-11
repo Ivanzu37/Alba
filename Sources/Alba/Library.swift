@@ -64,13 +64,17 @@ final class Library {
 
     /// The desktop showing on the main screen: the one Settings edits.
     var currentDesktop: Desktop? {
-        let display = NSScreen.main.map(Desktops.displayID) ?? ""
-        let space = activeSpaces[display] ?? activeSpaces.values.first
+        let space = space(onDisplay: Desktops.displayID(CGMainDisplayID()))
         return desktops.first { $0.id == space }
     }
 
     func wallpaper(forDisplay display: String) -> Wallpaper {
-        wallpaper(forSpace: activeSpaces[display] ?? activeSpaces.values.first)
+        wallpaper(forSpace: space(onDisplay: display))
+    }
+
+    /// With "Displays have separate Spaces" off, Mission Control files every screen under "Main".
+    private func space(onDisplay display: String) -> String? {
+        activeSpaces[display] ?? activeSpaces["Main"] ?? activeSpaces.values.first
     }
 
     func wallpaper(forSpace space: String?) -> Wallpaper {
@@ -139,10 +143,10 @@ struct Desktop: Identifiable, Hashable {
 
 // SkyLight calls behind Mission Control. Not public API, but stable for years and
 // the only way to know which desktop is showing.
-@_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> Int32
-@_silgen_name("CGSCopyManagedDisplaySpaces") private func CGSCopyManagedDisplaySpaces(_ connection: Int32) -> CFArray?
+@_silgen_name("CGSMainConnectionID") nonisolated private func CGSMainConnectionID() -> Int32
+@_silgen_name("CGSCopyManagedDisplaySpaces") nonisolated private func CGSCopyManagedDisplaySpaces(_ connection: Int32) -> CFArray?
 
-enum Desktops {
+nonisolated enum Desktops {
     static func read() -> (desktops: [Desktop], active: [String: String]) {
         guard let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]] else {
             return ([], [:])
@@ -167,12 +171,15 @@ enum Desktops {
         return "space-\(space["ManagedSpaceID"] as? Int ?? space["id64"] as? Int ?? 0)"
     }
 
-    /// The identifier Mission Control uses for a screen: its UUID, or "Main"
-    /// when all screens share one set of desktops.
+    /// The identifier Mission Control uses for a display. Plain Core Graphics,
+    /// so SwiftUI may ask from any thread.
+    static func displayID(_ display: CGDirectDisplayID) -> String {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return "Main" }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
     static func displayID(_ screen: NSScreen) -> String {
-        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-              let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue() else { return "Main" }
-        let id = CFUUIDCreateString(nil, uuid) as String
-        return Library.shared.activeSpaces[id] != nil ? id : "Main"
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return number.map { displayID($0) } ?? "Main"
     }
 }

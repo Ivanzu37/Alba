@@ -257,6 +257,7 @@ struct Thumbnail: View {
 
 struct ExtrasSettings: View {
     @AppStorage(AppSetting.droplet) private var droplet = true
+    @AppStorage(AppSetting.dropMotion) private var motion = DropMotion.fade
     @AppStorage(AppSetting.syncWallpaper) private var syncWallpaper = true
     @State private var trusted = AXIsProcessTrusted()
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -265,6 +266,11 @@ struct ExtrasSettings: View {
         Section {
             Toggle("Gota de cristal bajo el cursor", isOn: $droplet)
                 .onChange(of: droplet) { Droplet.shared.refresh() }
+            Picker("Movimiento", selection: $motion) {
+                ForEach(DropMotion.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!droplet)
             if droplet && !trusted {
                 LabeledContent("Necesita permiso de Accesibilidad para ver carpetas y botones.") {
                     Button("Dar permiso…") { Droplet.requestAccess() }
