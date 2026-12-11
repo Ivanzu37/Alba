@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Clickable widgets (Spotify) get their own small panel just above the desktop
+/// Clickable widgets (Spotify, calendar, weather) get their own small panel just above the desktop
 /// icons and below every app window. The panel draws exactly the slice of the
 /// wallpaper it covers, so it looks like part of the wallpaper.
 /// Also starts the data feeds that the current widgets need.
@@ -36,7 +36,7 @@ final class WidgetPanels {
         if DesktopLayer.shared.isVisible {
             for screen in NSScreen.screens {
                 let wallpaper = Library.shared.wallpaper(forDisplay: Desktops.displayID(screen))
-                for widget in wallpaper.widgets where widget.kind == .spotify {
+                for widget in wallpaper.widgets where widget.kind.isInteractive {
                     shown.insert(widget.id)
                     show(widget, of: wallpaper, on: screen)
                 }

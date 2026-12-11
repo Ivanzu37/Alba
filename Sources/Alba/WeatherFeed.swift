@@ -47,6 +47,12 @@ final class WeatherFeed: NSObject, CLLocationManagerDelegate {
         place = "Madrid"
     }
 
+    static func openWeatherApp() {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.weather") {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
     static func openPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
             NSWorkspace.shared.open(url)

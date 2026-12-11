@@ -97,6 +97,9 @@ nonisolated struct DeskWidget: Codable, Placed, Sendable {
             case .weather: "cloud.sun"
             }
         }
+        /// Widgets that respond to clicks live in their own panel above the desktop icons.
+        var isInteractive: Bool { self != .text }
+
         /// Where a new one appears and how big, before anyone moves it.
         var start: (x: Double, y: Double, width: Double, height: Double) {
             switch self {

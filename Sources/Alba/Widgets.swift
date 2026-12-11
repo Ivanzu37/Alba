@@ -61,6 +61,8 @@ struct WeatherCard: View {
         .foregroundStyle(ink)
         .padding(unit * 0.14)
         .frame(width: size.width, height: size.height)
+        .contentShape(.rect)
+        .onTapGesture { WeatherFeed.openWeatherApp() }
     }
 }
 
@@ -203,6 +205,8 @@ struct CalendarCard: View {
         .foregroundStyle(ink)
         .padding(inset)
         .frame(width: size.width, height: size.height, alignment: .top)
+        .contentShape(.rect)
+        .onTapGesture { CalendarFeed.open(nil) }
         .overlay {
             if feed.access == .denied {
                 Text("Sin permiso para el calendario")
@@ -232,6 +236,8 @@ struct CalendarCard: View {
             .frame(height: cell * 0.09)
         }
         .frame(width: cell, height: cell * 0.9)
+        .contentShape(.rect)
+        .onTapGesture { CalendarFeed.open(day) }
     }
 
     private func upcoming(_ entries: [CalendarFeed.Entry], lines: Int, cell: CGFloat) -> some View {
@@ -251,6 +257,8 @@ struct CalendarCard: View {
                         .font(.system(size: cell * 0.26))
                         .lineLimit(1)
                 }
+                .contentShape(.rect)
+                .onTapGesture { CalendarFeed.open(entry.date) }
             }
         }
     }

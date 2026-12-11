@@ -50,6 +50,32 @@ final class CalendarFeed {
         }
     }
 
+    /// Opens Calendar, on that day when there is one. Showing the day goes through
+    /// Calendar's AppleScript; without that permission Calendar still opens.
+    static func open(_ day: Date?) {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") else { return }
+        let parts = day.map { calendar.dateComponents([.year, .month, .day], from: $0) }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
+            guard let parts, let year = parts.year, let month = parts.month, let date = parts.day else { return }
+            let source = """
+            set d to current date
+            set day of d to 1
+            set year of d to \(year)
+            set month of d to \(month)
+            set day of d to \(date)
+            set time of d to 9 * hours
+            tell application id "com.apple.iCal"
+                switch view to day view
+                view calendar at d
+            end tell
+            """
+            DispatchQueue.main.async {
+                var error: NSDictionary?
+                NSAppleScript(source: source)?.executeAndReturnError(&error)
+            }
+        }
+    }
+
     static func openPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
             NSWorkspace.shared.open(url)

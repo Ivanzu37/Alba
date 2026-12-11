@@ -9,8 +9,8 @@ struct DesktopWallpaper: View {
 
     var body: some View {
         let wallpaper = Library.shared.wallpaper(forDisplay: display)
-        // Spotify lives in its own clickable panel above the icons (WidgetPanels).
-        WallpaperView(wallpaper: wallpaper, drawsSpotify: false)
+        // Clickable widgets live in their own panels above the icons (WidgetPanels).
+        WallpaperView(wallpaper: wallpaper, drawsInteractive: false)
             .id(wallpaper.id)
             .transition(.opacity)
     }
@@ -20,7 +20,7 @@ struct DesktopWallpaper: View {
 struct WallpaperView: View {
     let wallpaper: Wallpaper
     var fixedDate: Date?
-    var drawsSpotify = true
+    var drawsInteractive = true
 
     var body: some View {
         GeometryReader { geometry in
@@ -30,7 +30,7 @@ struct WallpaperView: View {
                     Frost(wallpaper: wallpaper, frame: box.frame(in: geometry.size), screen: geometry.size)
                 }
                 ForEach(wallpaper.widgets) { widget in
-                    if drawsSpotify || widget.kind != .spotify {
+                    if drawsInteractive || !widget.kind.isInteractive {
                         WidgetView(widget: widget, wallpaper: wallpaper, frame: widget.frame(in: geometry.size),
                                    screen: geometry.size, fixedDate: fixedDate)
                     }
