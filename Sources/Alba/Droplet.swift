@@ -135,17 +135,17 @@ private nonisolated final class ElementProbe: Sendable {
         return nil
     }
 
-    /// Desktop icons are images in Finder's desktop scroll area, outside any window.
-    /// Hidden icons (Desktop & Dock > Show items on desktop off) still answer, so those are skipped.
+    /// Desktop icons are Finder images whose "window" is the desktop itself (a scroll
+    /// area), not a real window: icons inside a Finder window get no drop.
+    /// Hidden icons do not answer a hit test, so only visible ones get here.
     private func isDesktop(_ element: AXUIElement) -> Bool {
-        let hidden = UserDefaults(suiteName: "com.apple.WindowManager")?.bool(forKey: "StandardHideDesktopIcons") == true
-            || UserDefaults(suiteName: "com.apple.finder")?.object(forKey: "CreateDesktop") as? Bool == false
-        guard !hidden else { return false }
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
         guard NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" else { return false }
         var window: AnyObject?
-        return AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) != .success || window == nil
+        guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return true }
+        return string(window as! AXUIElement, kAXRoleAttribute) != "AXWindow"
     }
 
     private func string(_ element: AXUIElement, _ attribute: String) -> String? {
