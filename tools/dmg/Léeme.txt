@@ -1,0 +1,31 @@
+ALBA · fondo con reloj vivo
+
+Instalar
+1. Arrastra Alba a la carpeta Aplicaciones.
+2. Ábrela desde Aplicaciones. La primera vez macOS dirá que no puede comprobar
+   el desarrollador: abre Ajustes del Sistema › Privacidad y seguridad, baja
+   hasta el aviso de Alba y pulsa «Abrir igualmente». Solo hace falta una vez.
+3. Se abren los Ajustes de Alba. Arrastra el reloj a un hueco libre entre tus
+   widgets y elige letra, colores y fondo.
+
+Dónde está
+- Alba vive en la barra de menús (icono de reloj), sin icono en el Dock.
+- Si la barra está llena y no ves el icono, abre Alba otra vez desde
+  Aplicaciones: salen los Ajustes.
+- Se abre sola al iniciar sesión. Se quita en Ajustes › Extras.
+
+La gota de cristal
+- Para que aparezca sobre carpetas y botones de la barra de menús, Alba
+  necesita permiso de Accesibilidad: Ajustes › Extras › «Dar permiso…», y
+  activa Alba en la lista que abre macOS.
+
+Fondos
+- Ajustes › Archivo guarda todos tus fondos. Haz clic en uno para ponerlo en
+  el escritorio en el que estás; cada escritorio puede tener el suyo.
+- «Usar también como fondo de macOS» pone las mismas rayas en la pantalla de
+  bloqueo y en Mission Control. Al apagarlo vuelve tu fondo anterior.
+
+Desinstalar
+- Menú de Alba › Salir de Alba, y arrastra Alba de Aplicaciones a la Papelera.
+
+Necesita macOS 26 o posterior y un Mac con chip Apple.
