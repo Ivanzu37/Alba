@@ -4,7 +4,7 @@ import AlbaKit
 
 /// One saved background: what is behind the clock and how the clock looks.
 /// The archive holds many; each macOS desktop shows one.
-struct Wallpaper: Codable, Identifiable, Hashable {
+nonisolated struct Wallpaper: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name = "Rayas crema"
     var background = Background.stripes
@@ -32,7 +32,7 @@ struct Wallpaper: Codable, Identifiable, Hashable {
     }
 }
 
-enum Background: String, Codable, CaseIterable, Identifiable {
+nonisolated enum Background: String, Codable, CaseIterable, Identifiable, Sendable {
     case stripes, image
     var id: String { rawValue }
     var title: String {
@@ -43,7 +43,7 @@ enum Background: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum TypeStyle: String, Codable, CaseIterable, Identifiable {
+nonisolated enum TypeStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     case solid, glass, tinted
     var id: String { rawValue }
     var title: String {
@@ -56,7 +56,7 @@ enum TypeStyle: String, Codable, CaseIterable, Identifiable {
 }
 
 /// Settings that belong to the app, not to one background.
-enum AppSetting {
+nonisolated enum AppSetting {
     static let syncWallpaper = "syncWallpaper"
     static let layerVisible = "layerVisible"
     static let droplet = "droplet"
@@ -67,7 +67,7 @@ enum AppSetting {
     }
 }
 
-extension Color {
+nonisolated extension Color {
     init(hex: String) {
         let rgb = Hex.rgb(hex) ?? (0.5, 0.5, 0.5)
         self.init(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue)
@@ -79,7 +79,7 @@ extension Color {
     }
 }
 
-extension Binding where Value == String {
+nonisolated extension Binding where Value == String {
     /// A "#RRGGBB" value as a Color, for ColorPicker.
     var color: Binding<Color> {
         Binding<Color>(get: { Color(hex: wrappedValue) }, set: { wrappedValue = $0.hex })

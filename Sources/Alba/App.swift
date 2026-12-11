@@ -15,37 +15,56 @@ struct AlbaApp: App {
         MenuBarExtra("Alba", systemImage: "clock") {
             MenuContent()
         }
+    }
+}
 
-        Window("Ajustes de Alba", id: SettingsView.windowID) {
-            SettingsView()
-                .overlay { if GridOverlay.enabled { GridOverlay() } }
+/// The Settings window, owned by AppKit so the menu, a second launch of the app
+/// (its menu bar icon can be hidden when the bar is full) and first launch can all open it.
+@MainActor
+enum SettingsWindow {
+    private static var window: NSWindow?
+
+    static func show() {
+        if window == nil {
+            let controller = NSHostingController(rootView: SettingsView()
+                .overlay { if GridOverlay.enabled { GridOverlay() } })
+            controller.sizingOptions = .preferredContentSize
+            controller.sceneBridgingOptions = [.toolbars]
+            let created = NSWindow(contentViewController: controller)
+            created.styleMask = [.titled, .closable, .miniaturizable]
+            created.title = "Ajustes de Alba"
+            created.titleVisibility = .hidden
+            created.isReleasedWhenClosed = false
+            created.center()
+            window = created
         }
-        .windowResizability(.contentSize)
-        .defaultLaunchBehavior(AppDelegate.isFirstLaunch || Snapshot.requested ? .presented : .suppressed)
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
     }
 }
 
 struct MenuContent: View {
-    @Environment(\.openWindow) private var openWindow
     @State private var visible = DesktopLayer.shared.isVisible
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @AppStorage(AppSetting.droplet) private var droplet = true
 
     var body: some View {
         let library = Library.shared
-        Picker(library.currentDesktop?.title ?? "Fondo", selection: Binding(
-            get: { library.current.id },
-            set: { id in
-                if let wallpaper = library.wallpapers.first(where: { $0.id == id }) {
+        Menu(library.currentDesktop?.title ?? "Fondo") {
+            let current = library.current.id
+            ForEach(library.wallpapers) { wallpaper in
+                Button {
                     library.use(wallpaper, on: library.currentDesktop)
+                } label: {
+                    if wallpaper.id == current {
+                        Label(wallpaper.name, systemImage: "checkmark")
+                    } else {
+                        Text(wallpaper.name)
+                    }
                 }
-            })) {
-            ForEach(library.wallpapers) { Text($0.name).tag($0.id) }
+            }
         }
-        Button("Ajustes…") {
-            openWindow(id: SettingsView.windowID)
-            NSApp.activate()
-        }
+        Button("Ajustes…") { SettingsWindow.show() }
         .keyboardShortcut(",")
         Divider()
         Toggle("Mostrar fondo", isOn: $visible)
@@ -63,6 +82,11 @@ struct MenuContent: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SettingsWindow.show()
+        return false
+    }
+
     static let isFirstLaunch = !UserDefaults.standard.bool(forKey: "launchedBefore")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -84,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // A wallpaper should come back after a restart.
             try? SMAppService.mainApp.register()
             UserDefaults.standard.set(true, forKey: "launchedBefore")
-            NSApp.activate()
+            SettingsWindow.show()
         }
     }
 }

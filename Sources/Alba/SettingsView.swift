@@ -7,15 +7,19 @@ import UniformTypeIdentifiers
 /// Settings: Reloj and Fondo edit the background of the desktop in front,
 /// Archivo holds every saved background, Extras the drop and macOS.
 struct SettingsView: View {
-    static let windowID = "settings"
     @State private var tab = SettingsTab.clock
+    /// A plain copy of the background being edited. Controls bind to it, never to
+    /// the Library: SwiftUI may read a control's value off the main thread, and the
+    /// Library belongs to the main actor. Changes go back to the Library on the main thread.
+    @State private var draft = Library.shared.current
 
     var body: some View {
+        let library = Library.shared
         Form {
             switch tab {
-            case .clock: ClockSettings()
-            case .style: StyleSettings()
-            case .background: BackgroundSettings()
+            case .clock: ClockSettings(wallpaper: $draft)
+            case .style: StyleSettings(wallpaper: $draft)
+            case .background: BackgroundSettings(wallpaper: $draft)
             case .archive: ArchiveSettings()
             case .extras: ExtrasSettings()
             }
@@ -34,6 +38,12 @@ struct SettingsView: View {
         }
         .toolbar(removing: .title)
         .noInitialFocus()
+        .onChange(of: draft) { _, new in
+            if new != library.current { library.current = new }
+        }
+        .onChange(of: library.current) { _, new in
+            if new != draft { draft = new }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showSettingsTab)) { note in
             if let next = note.object as? SettingsTab { tab = next }
         }
@@ -58,83 +68,83 @@ extension Notification.Name {
     static let showSettingsTab = Notification.Name("showSettingsTab")
 }
 
-/// Which background the desktop in front uses, and a way to branch a new one off it.
+/// The screen in miniature, and which background the desktop in front uses.
 struct EditingHeader: View {
-    @Bindable private var library = Library.shared
+    @Binding var wallpaper: Wallpaper
+    @State private var chosen = Library.shared.current.id
 
     var body: some View {
+        let library = Library.shared
         Section {
-            ScreenPreview(wallpaper: $library.current)
-            Picker(library.currentDesktop?.title ?? "Este escritorio", selection: assignment) {
+            ScreenPreview(wallpaper: $wallpaper)
+            Picker(library.currentDesktop?.title ?? "Este escritorio", selection: $chosen) {
                 ForEach(library.wallpapers) { Text($0.name).tag($0.id) }
             }
         } footer: {
             Text("Arrastra el reloj a un hueco libre entre tus widgets.")
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private var assignment: Binding<UUID> {
-        Binding(get: { library.current.id }, set: { id in
-            if let wallpaper = library.wallpapers.first(where: { $0.id == id }) {
-                library.use(wallpaper, on: library.currentDesktop)
+        .onChange(of: chosen) { _, id in
+            if id != wallpaper.id, let picked = library.wallpapers.first(where: { $0.id == id }) {
+                library.use(picked, on: library.currentDesktop)
             }
-        })
+        }
+        .onChange(of: wallpaper.id) { _, id in chosen = id }
     }
 }
 
 struct ClockSettings: View {
-    @Bindable private var library = Library.shared
+    @Binding var wallpaper: Wallpaper
 
     var body: some View {
-        EditingHeader()
+        EditingHeader(wallpaper: $wallpaper)
         Section("Reloj") {
-            Toggle("Mostrar reloj", isOn: $library.current.showClock)
-            Toggle("Mostrar día y fecha", isOn: $library.current.showDate)
-                .disabled(!library.current.showClock)
-            Slider(value: $library.current.clockSize, in: 80...280) { Text("Tamaño") }
-                .disabled(!library.current.showClock)
+            Toggle("Mostrar reloj", isOn: $wallpaper.showClock)
+            Toggle("Mostrar día y fecha", isOn: $wallpaper.showDate)
+                .disabled(!wallpaper.showClock)
+            Slider(value: $wallpaper.clockSize, in: 80...280) { Text("Tamaño") }
+                .disabled(!wallpaper.showClock)
         }
     }
 }
 
 struct StyleSettings: View {
-    @Bindable private var library = Library.shared
+    @Binding var wallpaper: Wallpaper
 
     var body: some View {
-        EditingHeader()
+        EditingHeader(wallpaper: $wallpaper)
         Section("Letra") {
-            Picker("Tipografía", selection: $library.current.typeStyle) {
+            Picker("Tipografía", selection: $wallpaper.typeStyle) {
                 ForEach(TypeStyle.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            ColorPicker("Color del texto", selection: $library.current.ink.color, supportsOpacity: false)
-            Toggle("Borde transparente", isOn: $library.current.outline)
-            Slider(value: $library.current.outlineWidth, in: 0.02...0.12) { Text("Grosor del borde") }
-                .disabled(!library.current.outline)
-            Toggle("Caja de cristal detrás del texto", isOn: $library.current.glassBox)
+            ColorPicker("Color del texto", selection: $wallpaper.ink.color, supportsOpacity: false)
+            Toggle("Borde transparente", isOn: $wallpaper.outline)
+            Slider(value: $wallpaper.outlineWidth, in: 0.02...0.12) { Text("Grosor del borde") }
+                .disabled(!wallpaper.outline)
+            Toggle("Caja de cristal detrás del texto", isOn: $wallpaper.glassBox)
         }
-        .disabled(!library.current.showClock)
+        .disabled(!wallpaper.showClock)
     }
 }
 
 struct BackgroundSettings: View {
-    @Bindable private var library = Library.shared
+    @Binding var wallpaper: Wallpaper
 
     var body: some View {
-        EditingHeader()
+        EditingHeader(wallpaper: $wallpaper)
         Section("Fondo") {
-            Picker("Tipo", selection: $library.current.background) {
+            Picker("Tipo", selection: $wallpaper.background) {
                 ForEach(Background.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            if library.current.background == .stripes {
-                ColorPicker("Raya clara", selection: $library.current.stripeLight.color, supportsOpacity: false)
-                ColorPicker("Raya oscura", selection: $library.current.stripeDark.color, supportsOpacity: false)
-                Slider(value: $library.current.stripeWidth, in: 3...40) { Text("Ancho de raya") }
+            if wallpaper.background == .stripes {
+                ColorPicker("Raya clara", selection: $wallpaper.stripeLight.color, supportsOpacity: false)
+                ColorPicker("Raya oscura", selection: $wallpaper.stripeDark.color, supportsOpacity: false)
+                Slider(value: $wallpaper.stripeWidth, in: 3...40) { Text("Ancho de raya") }
             } else {
                 LabeledContent("Imagen") {
-                    Button(library.current.imagePath.isEmpty ? "Elegir…" : "Cambiar…", action: chooseImage)
+                    Button(wallpaper.imagePath.isEmpty ? "Elegir…" : "Cambiar…", action: chooseImage)
                 }
             }
         }
@@ -149,13 +159,13 @@ struct BackgroundSettings: View {
         guard panel.runModal() == .OK, let source = panel.url else { return }
         let copy = Library.folder.appending(path: "imagen-\(UUID().uuidString.prefix(8)).\(source.pathExtension)")
         guard (try? FileManager.default.copyItem(at: source, to: copy)) != nil else { return }
-        library.current.imagePath = copy.path
+        wallpaper.imagePath = copy.path
     }
 }
 
 /// Every saved background as a card. Clicking one puts it on the desktop in front.
 struct ArchiveSettings: View {
-    @Bindable private var library = Library.shared
+    private let library = Library.shared
     @State private var deleting: Wallpaper?
     @State private var renaming: Wallpaper?
     @State private var newName = ""

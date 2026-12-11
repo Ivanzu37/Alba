@@ -54,9 +54,22 @@ final class DesktopLayer {
 enum WallpaperSync {
     private static let originalKey = "originalWallpaper"
 
+    private static var pending: Task<Void, Never>?
+
     /// Sets the macOS wallpaper of the desktop showing on each screen.
     /// macOS keeps one wallpaper per desktop, so this runs again after every desktop change.
+    /// Calls close together collapse into one: macOS applies wallpapers asynchronously,
+    /// and an on-off toggle in quick succession otherwise lets the older change win.
     static func apply() {
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            perform()
+        }
+    }
+
+    private static func perform() {
         guard AppSetting.bool(AppSetting.syncWallpaper) else { return restore() }
         let defaults = UserDefaults.standard
         if defaults.string(forKey: originalKey) == nil, let screen = NSScreen.main,

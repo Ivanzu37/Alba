@@ -51,7 +51,7 @@ enum Snapshot {
             await capture(guides(WallpaperView(wallpaper: base, fixedDate: wednesday)), size: screen,
                           to: "\(dir)/wallpaper-long.png")
 
-            NSApp.activate()
+            SettingsWindow.show()
             try? await Task.sleep(for: .seconds(1))
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)

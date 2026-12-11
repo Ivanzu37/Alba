@@ -177,7 +177,7 @@ private nonisolated final class ElementProbe: Sendable {
 }
 
 /// How the drop gets from one element to the next.
-enum DropMotion: String, CaseIterable, Identifiable {
+nonisolated enum DropMotion: String, CaseIterable, Identifiable, Sendable {
     case fade, slide
     var id: String { rawValue }
     var title: String {
