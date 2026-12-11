@@ -20,7 +20,7 @@ struct WidgetSettings: View {
             }
             .fixedSize()
         } footer: {
-            Text("Arrastra un widget para moverlo y el punto de su esquina para cambiar el tamaño. Los widgets se guardan con este fondo.")
+            Text("El de música muestra lo que suene en el Mac: Spotify (app o web), Música, YouTube… Arrastra un widget para moverlo y el punto de su esquina para cambiar el tamaño. Los widgets se guardan con este fondo.")
                 .foregroundStyle(.secondary)
         }
 
@@ -30,8 +30,8 @@ struct WidgetSettings: View {
                 case .text:
                     TextField("Texto", text: $widget.text, axis: .vertical)
                         .lineLimit(1...4)
-                case .spotify:
-                    SpotifyStatus()
+                case .music:
+                    MusicStatus()
                 case .calendar:
                     CalendarStatus()
                 case .weather:
@@ -47,17 +47,17 @@ struct WidgetSettings: View {
     }
 }
 
-private struct SpotifyStatus: View {
+private struct MusicStatus: View {
     var body: some View {
-        let now = SpotifyNow.shared
+        let now = NowPlaying.shared
         LabeledContent("Ahora") {
-            if let problem = now.problem {
-                Text(problem).foregroundStyle(.secondary)
-            } else if !now.running {
-                Button("Abrir Spotify", action: now.open)
-            } else {
-                Text([now.title, now.artist].compactMap { $0 }.joined(separator: " · ").ifEmpty("En pausa"))
+            if !now.available {
+                Text("No disponible en este macOS").foregroundStyle(.secondary)
+            } else if let title = now.title {
+                Text([title, now.artist, now.source].compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
+            } else {
+                Text("Nada sonando").foregroundStyle(.secondary)
             }
         }
     }
@@ -96,6 +96,3 @@ private struct WeatherStatus: View {
     }
 }
 
-private extension String {
-    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
-}

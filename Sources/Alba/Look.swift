@@ -79,12 +79,13 @@ nonisolated protocol Placed: Identifiable, Hashable {
 /// A frosted card on the wallpaper: free text, what plays in Spotify, or this month's calendar.
 nonisolated struct DeskWidget: Codable, Placed, Sendable {
     nonisolated enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
-        case text, spotify, calendar, weather
+        // "spotify" is the saved name from before the card showed any player.
+        case text, music = "spotify", calendar, weather
         var id: String { rawValue }
         var title: String {
             switch self {
             case .text: "Texto"
-            case .spotify: "Spotify"
+            case .music: "Música"
             case .calendar: "Calendario"
             case .weather: "Tiempo"
             }
@@ -92,7 +93,7 @@ nonisolated struct DeskWidget: Codable, Placed, Sendable {
         var symbol: String {
             switch self {
             case .text: "text.quote"
-            case .spotify: "music.note"
+            case .music: "music.note"
             case .calendar: "calendar"
             case .weather: "cloud.sun"
             }
@@ -104,7 +105,7 @@ nonisolated struct DeskWidget: Codable, Placed, Sendable {
         var start: (x: Double, y: Double, width: Double, height: Double) {
             switch self {
             case .text: (0.42, 0.42, 0.22, 0.1)
-            case .spotify: (0.42, 0.56, 0.2, 0.1)
+            case .music: (0.42, 0.56, 0.2, 0.1)
             case .calendar: (0.66, 0.42, 0.2, 0.3)
             case .weather: (0.66, 0.74, 0.18, 0.12)
             }

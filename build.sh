@@ -56,7 +56,16 @@ if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   fi
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
+# The now-playing adapter: tools/adapter -> a dylib that /usr/bin/perl loads, rebuilt when it changed.
+adapter="$scratch/adapter/libAlbaNowPlaying.dylib"
+if [[ ! -f "$adapter" || -n "$(find "$here/tools/adapter" -newer "$adapter" | head -1)" ]]; then
+  mkdir -p "${adapter:h}"
+  xcrun clang -arch arm64 -dynamiclib -fobjc-arc -O2 -Wall -mmacosx-version-min=26.0 \
+    -framework Foundation -o "$adapter" "$here/tools/adapter/nowplaying.m" || { echo "adapter build failed"; exit 1; }
+fi
+cp -X "$adapter" "$here/tools/adapter/nowplaying.pl" "$app/Contents/Resources/"
 xattr -cr "$app"
+codesign --force --sign "$identity" "$app/Contents/Resources/libAlbaNowPlaying.dylib" 2>&1 | grep -v "replacing existing signature" || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
 echo "installed $app (signed: ${identity})"
 

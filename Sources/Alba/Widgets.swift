@@ -15,7 +15,7 @@ struct WidgetView: View {
             let ink = Color(hex: wallpaper.ink)
             switch widget.kind {
             case .text: TextCard(text: widget.text, ink: ink, size: frame.size)
-            case .spotify: SpotifyCard(ink: ink, size: frame.size)
+            case .music: MusicCard(ink: ink, size: frame.size)
             case .calendar: CalendarCard(ink: ink, size: frame.size, fixedDate: fixedDate)
             case .weather: WeatherCard(ink: ink, size: frame.size)
             }
@@ -84,13 +84,14 @@ struct TextCard: View {
     }
 }
 
-/// Cover, song and artist, with previous, play/pause and next.
-struct SpotifyCard: View {
+/// What plays on the Mac (Spotify app or web, Music, a browser): cover, song,
+/// artist and the player, with previous, play/pause and next.
+struct MusicCard: View {
     let ink: Color
     let size: CGSize
 
     var body: some View {
-        let now = SpotifyNow.shared
+        let now = NowPlaying.shared
         let inset = min(size.height * 0.14, Space.lg)
         let cover = size.height - inset * 2
         HStack(spacing: inset) {
@@ -109,9 +110,9 @@ struct SpotifyCard: View {
             .clipShape(.rect(cornerRadius: cover * 0.16))
 
             VStack(alignment: .leading, spacing: cover * 0.04) {
-                Text(now.running ? (now.title ?? "En pausa") : "Spotify está cerrado")
+                Text(now.title ?? (now.available ? "Nada sonando" : "No disponible en este macOS"))
                     .font(.system(size: cover * 0.2, weight: .semibold))
-                Text(now.running ? (now.artist ?? "") : "Toca para abrirlo")
+                Text([now.artist, now.source].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: cover * 0.16))
                     .foregroundStyle(ink.opacity(0.6))
                 Spacer(minLength: 0)
@@ -129,8 +130,6 @@ struct SpotifyCard: View {
         }
         .padding(inset)
         .frame(width: size.width, height: size.height)
-        .contentShape(.rect)
-        .onTapGesture { if !now.running { now.open() } }
     }
 
     private func control(_ symbol: String, _ action: @escaping () -> Void) -> some View {
