@@ -8,13 +8,28 @@ final class DesktopLayer {
     static let shared = DesktopLayer()
 
     private var windows: [NSWindow] = []
+    private var screens: [String] = []
 
     private init() {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { DesktopLayer.shared.refresh() }
+            MainActor.assumeIsolated { DesktopLayer.shared.screensChanged() }
         }
+    }
+
+    private static var currentScreens: [String] {
+        NSScreen.screens.map { Desktops.displayID($0) + NSStringFromRect($0.frame) }
+    }
+
+    /// macOS also posts this when the Dock changes, for instance when the iPhone's
+    /// Handoff icon comes and goes. Rebuilding the windows then makes the wallpaper
+    /// zoom in and out, so only a real change of screens rebuilds them.
+    private func screensChanged() {
+        guard Self.currentScreens != screens else { return }
+        refresh()
+        Droplet.shared.refresh()
+        WidgetPanels.shared.refresh()
     }
 
     var isVisible: Bool {
@@ -26,6 +41,7 @@ final class DesktopLayer {
     }
 
     func refresh() {
+        screens = Self.currentScreens
         windows.forEach { $0.orderOut(nil) }
         windows = []
         guard isVisible else { return }

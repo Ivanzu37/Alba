@@ -112,14 +112,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WallpaperSync.apply()
         Droplet.shared.refresh()
         WidgetPanels.shared.start()
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated {
-                Droplet.shared.refresh()
-                WidgetPanels.shared.refresh()
-            }
-        }
         Updater.shared.startAutomaticChecks()
         if Self.isFirstLaunch {
             // A wallpaper should come back after a restart.
